@@ -47,7 +47,7 @@ Two disposable app-server starts per host listed four skills and three untrusted
 
 - [x] 3.9 Reproduce issue #5, confirm identified near-full refills conservatively, diagnose ambiguous evidence and rerun qualification.
 
-- [ ] 3.10 Keep quota alerts live during uncertain resets, require explicit daily reconciliation and qualify rare cases by simulation.
+- [x] 3.10 Keep quota alerts live during uncertain resets, require explicit daily reconciliation and qualify rare cases by simulation. See docs/validation-0.9.3.md for the 389-run packaged replay.
 
 ## 4. 0.9.4 — Predictive warnings
 
