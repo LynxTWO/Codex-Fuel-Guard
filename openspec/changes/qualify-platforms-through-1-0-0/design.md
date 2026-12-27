@@ -43,6 +43,8 @@ Extend the [private handoff](../../../docs/device-handoff.md) with a versioned, 
 
 ### 0.9.4 — Estimate shared runway
 
+Task 4.1 starts with a pure calculator in `src/forecast.mjs`. Its caller must explicitly enable calculation and supply up to 64 samples per constraint. Each sample uses a millisecond timestamp, a stable period key, the earliest applicable expiry in milliseconds and the directly observed value. Only credits allow an absent horizon (null) and require decimal strings. Other series use integer percentage points. Daily headroom must already reflect the recipient's policy. Omit unknown, provisional and waived headroom. The calculator rejects a gap or sample age over 90 seconds. It subtracts elapsed time from both estimates, rounds outward in minutes and rejects a range extending beyond the horizon. Binding order uses the earliest lower bound with ties in daily, weekly, five-hour and credit order. No automatic collection or alerts are wired at this stage.
+
 Opt in separately. Begin with three or more distinct fresh readings over at least two minutes in one verified period with two decreases. Compare recent and full-span rates, report a rounded range of remaining headroom divided by positive rate. Evaluate daily points, weekly and five-hour windows separately. Only forecast credits from direct balance observations when applicable. Never add unlike units or extend an estimate past reset. Suppress insufficient or discontinuous series. Backtest error, false alerts and lead time against held-out synthetic histories before enabling any alert. Coalesce state changes with existing warnings and preserve exact thresholds and user overrides.
 
 ### 0.9.5 — Observe workers externally
