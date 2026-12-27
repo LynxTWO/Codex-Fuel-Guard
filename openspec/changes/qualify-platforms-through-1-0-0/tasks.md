@@ -47,6 +47,8 @@ Two disposable app-server starts per host listed four skills and three untrusted
 
 - [x] 3.9 Reproduce issue #5, confirm identified near-full refills conservatively, diagnose ambiguous evidence and rerun qualification.
 
+- [ ] 3.10 Keep quota alerts live during uncertain resets, require explicit daily reconciliation and qualify rare cases by simulation.
+
 ## 4. 0.9.4 — Predictive warnings
 
 - [ ] 4.1 Add opt-in local runway estimates. Test sample sufficiency, units, binding constraint, credit-only cases and reset horizon.

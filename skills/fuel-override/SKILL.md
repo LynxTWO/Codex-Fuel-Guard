@@ -19,4 +19,6 @@ For a waiver, resolve the exact end date and time using the user's time zone. Cl
 
 For a temporary daily total, use `& $node $entry preview-override --profile SCOPE VALUE` to check the effect and `& $node $entry request-override --profile SCOPE VALUE` to show the user the dialog. VALUE is a total above the base through 100, floor=N for a weekly floor, or revoke by the issuer. These grants still end at local midnight.
 
+For daily.status provisional after a reset gap, do not infer spending room. Only if the user provides today's independently verified total, run `& $node $entry request-reconcile --profile TOTAL` with points used (observed usage through 200). Let the user review the latest weekly reading, reset and total. Otherwise wait for a verified opening on a new day. Weekly warnings continue.
+
 After any outcome use read-only status to verify daily.policyRevision, daily.waivers, threadGrant, sharedGrant, floor and usage. If the dialog is unavailable or the decision is uncertain, report once. Never retry automatically. Keep counting usage and honor separate instructions.

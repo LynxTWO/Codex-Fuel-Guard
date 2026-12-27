@@ -210,8 +210,9 @@ export function nextAction({hooks,health,reason,recovery,daily,installation}){
   if(hooks?.reason==='codex-not-found'||reason==='codex-not-found')return 'Check the Codex executable against the platform prerequisites.';
   if(hooks?.status==='attention')return 'Review the source, enabled state and trust of each handler in Settings → Hooks.';
   if(health==='stale'||health==='unavailable'||reason==='timeout')return 'Check Codex sign-in and retry after the next ordinary tool use.';
-  if(daily?.resetCheck==='insufficient-increase')return 'Weekly data arrived but the increase cannot confirm an early refill. Preserve the ledger and wait for corroborating readings or the original reset.';
+  if(daily?.resetCheck==='insufficient-increase')return 'Weekly data arrived but the increase cannot confirm an early refill. Verify the ledger before request-reconcile. Weekly alerts continue for fresh readings.';
   if(daily?.resetCheck==='unverified-opening')return 'The prior weekly reading lacks verified account or bucket evidence. Keep the ledger and wait for a verified reset.';
+  if(daily?.status==='provisional')return 'Weekly alerts continue. Daily spending may be incomplete. Use request-reconcile --profile TOTAL with an independent ledger and desktop approval or wait for a verified new day.';
   if(daily?.resetCheck==='awaiting-confirmation')return 'Early weekly refill pending. Recheck after an ordinary hook at least 15 seconds later.';
   if(hooks?.handlers?.some(h=>h.activity!=='fresh'))return 'Check hook activity after a new session, prompt and ordinary tool use.';
   if(hooks?.status==='unverified')return 'Verify live trust in Settings → Hooks. Saved trust and execution are separate evidence.';

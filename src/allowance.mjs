@@ -1,4 +1,4 @@
-import {validSessionId,advisoryPolicy} from './core.mjs';
+import {validSessionId,advisoryPolicy,monitored} from './core.mjs';
 
 import {settings} from './settings.mjs';
 
@@ -56,8 +56,7 @@ export function detectPlan(raw){
   return {type,family,weeklyOnly};
 }
 
-export function usable(state,now){
-  const w=weekly(state);
+export function usable(state,now,w=weekly(state)){
   return w?.available&&point(w.remaining)&&w.seenAt===state.lastSample&&
     w.seenAt<=now&&now-w.seenAt<=90000&&localDay(w.seenAt)===localDay(now)&&
     Number.isSafeInteger(w.resetsAt)&&w.resetsAt>now/1000;
@@ -66,14 +65,14 @@ export function usable(state,now){
 // Serialized by the same SQLite transaction as the observation. Each hook
 // contributes a shared account reading, never a per-session spending delta.
 export function track(record,state,now,work){
-  const {date,timeZone}=period(record,now),w=weekly(state);
+  const {date,timeZone}=period(record,now),anchor=weekly(state),w=monitored(anchor);
   let d=record.day;
   if(d?.date===date&&d.account&&state.account!==d.account){
     // After recovery there may be no current account evidence yet.
     if(state.account)d.accountConflict=true;
     return;
   }
-  if(!usable(state,now)||d?.date>date)return;
+  if(!usable(state,now,w)||d?.date>date)return;
   if(!d||d.date!==date){
     if(!work)return;
     // Carry permission separately from usage. Do not bring forward daily
@@ -84,19 +83,34 @@ export function track(record,state,now,work){
     record.day={date,timeZone,...(continuing.length?{waivers:continuing,policyRevision:d.policyRevision}:{}),...(d?.unverified&&d.settings?.dailyLimit===null&&!d.confirmedOff?{unverified:true}:{}),...(d?.settings?{settings:d.settings}:{}),account:state.account,baseline:w.remaining,reset:w.resetsAt,
       start:w.remaining,low:w.remaining,carry:0,seen:w.seenAt,overrides:[],notified:{},
       openedAt:w.seenAt,closed:[],identityGap:!record.accountObserved||!record.bucketObserved};
+    if(anchor.observation){
+      record.day.provisional=true;
+      record.day.reset=anchor.resetsAt;
+      delete record.day.closed;
+    }
     return;
   }
   d.account??=state.account;
   if(d.accountConflict||w.seenAt<=d.seen)return;
   if(!record.accountObserved||!record.bucketObserved)d.identityGap=true;
+  // Track declines against a common low until a separate epoch is
+  // corroborated. A displaced date alone never creates another 100 points.
+  if(anchor.observation){
+    d.provisional=true;
+    delete d.closed;
+    d.low=Math.min(w.remaining,d.low);
+    d.seen=w.seenAt;
+    return;
+  }
   if(Math.abs(w.resetsAt-d.reset)>60){
     const early=w.early?.previous===d.reset&&w.resetsAt>d.reset+60&&
       d.account&&state.account===d.account&&record.accountObserved&&record.bucketObserved&&
-      point(w.early.low)&&w.early.first>=d.seen&&w.early.first<=w.seenAt-15000;
+      point(w.early.low)&&(d.provisional||w.early.first>=d.seen)&&w.early.first<=w.seenAt-15000;
     if(w.resetsAt<d.reset||(!early&&w.seenAt<d.reset*1000))return;
     if(early){
       // The advertised prior end never occurred. FG1 cannot express an
       // overlapping period, so keep its history local for the rest of today.
+      d.provisional=true;
       d.earlyReset={priorReset:d.reset,priorLow:d.low,priorStart:d.start,at:w.early.first};
       delete d.closed;
     }
@@ -106,9 +120,12 @@ export function track(record,state,now,work){
       if(d.closed.length>=maxPeriods-1)delete d.closed;
       else d.closed.push({reset:d.reset,start:d.start,low:d.low});
     }
+    if(d.provisional&&!early)d.low=Math.min(w.remaining,d.low);
     d.carry+=d.start-d.low;
-    d.start=100;
-    d.low=early?w.early.low:100;
+    // Reaching the prior deadline after a displaced reading is not
+    // evidence of another refill. Avoid charging the same decline twice.
+    d.start=d.provisional&&!early?w.remaining:100;
+    d.low=early?w.early.low:d.start;
     d.reset=w.resetsAt;
   }
   d.low=Math.min(d.low,w.remaining);
@@ -139,7 +156,7 @@ export function waiverChange(record,issuer,body,now,commit=false){
   if(!match)throw Error('Specify thread or shared and UTC YYYY-MM-DDTHH:mm:ssZ or withdraw');
   const [,scope,value]=match,d=record.day;
   const current=daily(record,record.state,now,issuer);
-  if(current.left===null||!record.accountObserved||!d.account||d.account!==record.state.account)
+  if((current.left===null&&!(value==='withdraw'&&current.status==='provisional'))||!record.accountObserved||!d.account||d.account!==record.state.account)
     throw Error('Fresh daily accounting and matching account evidence required');
   const previous=applicableWaivers(record,record.state,now,issuer).find(w=>w.scope===scope);
   const withdraw=value==='withdraw';
@@ -179,10 +196,13 @@ export function daily(record,state,now,id){
   const shared=latest('shared'),thread=latest('thread');
   const limit=Math.max(base,shared?.limit??0,thread?.limit??0);
   const used=d.carry+d.start-d.low;
-  const valid=!record.failed&&date===d.date&&!d.accountConflict&&(!d.account||state.account===d.account)&&usable(state,now)&&
-    d.seen===weekly(state).seenAt&&Math.abs(weekly(state).resetsAt-d.reset)<=60;
-  const left=valid?Math.max(0,limit-used):null;
+  const valid=!record.failed&&date===d.date&&!d.accountConflict&&(!d.account||state.account===d.account)&&usable(state,now,monitored(weekly(state)))&&
+    d.seen===monitored(weekly(state)).seenAt&&Math.abs(weekly(state).resetsAt-d.reset)<=60;
   const waivers=valid?applicableWaivers(record,state,now,id).map(({scope,until})=>({scope,until})):[];
+  if(d.provisional)return {...absent,...(waivers.length?{waivers}:{}),status:valid?'provisional':'unknown',reason:'reset-gap',
+    baseline:d.baseline,low:d.low,used,limit,reset:d.reset,floor:null,
+    observedReset:valid?monitored(weekly(state)).resetsAt:null,needsReconciliation:true};
+  const left=valid?Math.max(0,limit-used):null;
   return {date,timeZone,...(waivers.length?{waivers}:{}),status:!valid?'unknown':waivers.length?'waived':left===0?'limit-reached':'active',
     baseline:d.baseline,low:d.low,reset:d.reset,used,limit,left,
     floor:valid?weeklyFloor(d.low,used,limit):null,
@@ -195,6 +215,7 @@ export function override(record,options,now){
   if(!validSessionId(issuer)||authorized!==true||date!==period(record,now).date||
     !['shared','thread'].includes(scope))throw Error('Explicit authorization, granting thread, current budget date and scope required');
   // Only an explicit ledger import may inspect and promote provisional usage.
+  if(record.day?.provisional)throw Error('Use request-reconcile with desktop approval');
   const importing=options.operation==='reconcile'&&record.day?.unverified;
   const candidate=importing?{...record,day:{...record.day,unverified:false}}:record;
   const current=daily(candidate,record.state,now,issuer);
@@ -260,7 +281,7 @@ export function dailyWarning(record,state,now,id,shadow=false){
 }
 
 export function quotaAdvice(event,state,plan){
-  const window=state.windows[event.key];
+  const window=monitored(state.windows[event.key]);
   if(window?.minutes!==10080||plan?.family!=='pro')return event.text;
   const action=event.threshold<=5?'Preserve a handoff if pausing.':
     event.threshold<=10?'Prioritize the current objective.':'Pace remaining work until reset.';

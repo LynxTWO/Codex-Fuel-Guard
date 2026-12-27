@@ -62,7 +62,8 @@ export async function simulate({opening=98,start='2026-10-13T16:00:00Z',events})
       });
       const report=doctor(dir,at,session_id),d=report.daily;
       rows.push({sec,date,session_id,balance,actualDaily:cost.get(date)??0,reading,
-        status:d.status,measuredDaily:d.left==null?null:d.used,
+        status:d.status,observed:d.used,confirmed:!!d.earlyReset,weekly:report.windows?.find(w=>w.minutes===10080)?.remaining,
+        left:d.left,floor:d.floor,measuredDaily:d.left==null?null:d.used,
         reason:d.resetCheck??report.reason??null,warnings});
     }
     check(rows.length>0,'at least one hook');
@@ -93,7 +94,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
       console.log(name);
       for(const r of rows){
         console.log(' +'+r.sec+'s actual='+r.balance+'% read='+(r.reading?.balance??r.reading??'cached')+
-          ' spent='+r.actualDaily+' measured='+(r.measuredDaily??'?')+' '+r.status+' '+(r.reason??''));
+          ' spent='+r.actualDaily+' observed='+(r.observed??'?')+' measured='+(r.measuredDaily??'?')+' '+r.status+' '+(r.reason??''));
         for(const w of r.warnings)console.log('   simulated: '+w);
       }
     }

@@ -62,10 +62,14 @@ step('stress',['--test','--test-reporter=tap','--test-concurrency=1','test/stres
   const fields=['p50Ms','p95Ms','maxMs','workerMaxMs','errors','deliveredOnce','refreshMaxMs','quotaTimeouts','lockTimeouts','beforeReadMs'];
   return {...complete(t),burst:burst&&Object.fromEntries(fields.map((k,i)=>[k,Number(burst[i+1])]))};
 });
+step('quota',['scripts/test-quota-scenarios.mjs'],t=>({
+  valid:/^PASS 389 isolated runs\./m.test(t)
+}));
+results.functional=results.functional&&results.quota;
 step('handoff',['scripts/stress-handoff.mjs']);
 step('mutations',['scripts/mutations.mjs'],t=>{
   const match=t.match(/Mutations detected (\d+)\/(\d+)/);
-  return {valid:!!match&&Number(match[1])>=11&&match[1]===match[2],score:match?.[0]};
+  return {valid:!!match&&Number(match[1])>=13&&match[1]===match[2],score:match?.[0]};
 });
 if(full||opts.package){
   for(const target of [...selected,'universal']){

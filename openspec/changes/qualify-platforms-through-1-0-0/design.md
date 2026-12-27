@@ -64,3 +64,7 @@ Freeze one reviewed source revision and immutable assets. Emit the support matri
 ## Migration Plan
 
 Keep 0.9.0 installed during development. Use disposable profiles and synthetic fixtures. Migrate versioned state transactionally after validating the current ledger and recovery pair. Keep prior readers safe by isolating optional state. On rollback preserve the latest matched pair, reconcile subsequent spending, and withhold an uncertain balance until verified. Never restore a stale budget or rewrite hook trust. Require separate approval for live changes.
+
+### Sparse observations in 0.9.3
+
+Keep the accepted weekly anchor separate from a fresh displaced reading. Use the latter for alerts without rearming on tentative rises. Track observed usage through the gap. Even corroboration cannot reveal spend before the first refill sample. Withhold daily headroom until explicit local reconciliation or a new day with a verified opening. Accept deterministic provider simulations in place of collecting rare live crossings. Native installation and hook execution retain their own gates.

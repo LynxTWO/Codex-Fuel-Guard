@@ -43,5 +43,7 @@
   "mac-order": "only absolute executable paths",
   "alias-escape": "project directory alias excludes",
   "wal-recovery": "WAL recovery retries extended BUSY",
+  "reset-consent": "provisional total needs desktop approval",
+  "sparse-reset": "provisional weekly warnings survive",
   "writer-spin": "a held WAL writer must time out without spinning"
 }

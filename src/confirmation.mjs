@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {validSessionId} from './core.mjs';
+import {validSessionId,monitored} from './core.mjs';
 import {daily,override,usable,waiverChange,weeklyFloor} from './allowance.mjs';
 import {configure,parseChanges,settings} from './settings.mjs';
 
@@ -68,6 +68,36 @@ function checksum(fields){
   return createHash('sha256').update(JSON.stringify(fields)).digest('hex').slice(0,24);
 }
 
+// The user supplies a total from an independent ledger. Only the native
+// approval path may accept the displayed epoch and retire the local gap.
+function reconcileGap(record,id,body,now,commit=false){
+  const d=record.day,current=daily(record,record.state,now,id);
+  const anchor=record.state.windows['codex:10080'],w=monitored(anchor);
+  const total=Number(body);
+  if(current.status!=='provisional'||!d.account||!record.accountObserved||!record.bucketObserved||
+     d.account!==record.state.account||!w?.verifiedOpening||d.unverified||
+     !/^(0|[1-9]\d{0,2})$/.test(body)||total<current.used||total>200)
+    throw Error('Fresh matching provisional evidence and a ledger total from observed usage through 200 required');
+  if(commit){
+    if(anchor.observation){
+      Object.assign(anchor,anchor.observation);
+      delete anchor.observation;
+      delete anchor.resetBlock;
+      delete anchor.refill;
+      delete anchor.early;
+      d.reset=anchor.resetsAt;
+      d.start=d.low=anchor.remaining;
+    }
+    d.carry=total-(d.start-d.low);
+    d.reconciled={issuer:id,at:now,used:total,reset:d.reset};
+    delete d.provisional;
+    delete d.closed;
+    d.policyRevision=(d.policyRevision??0)+1;
+  }
+  return {action:'reconcile',scope:'shared',total,remaining:w.remaining,reset:w.resetsAt,
+    left:Math.max(0,current.limit-total)};
+}
+
 export function preview(record,active,id,body,now,at=now,kind='save',testAt){
   if(!active||!validSessionId(id)||!Number.isSafeInteger(at)||typeof body!=='string'||body.length>240)
     throw Error('Current profile and main thread required');
@@ -91,14 +121,17 @@ export function preview(record,active,id,body,now,at=now,kind='save',testAt){
   }else if(kind==='override'){
     details=temporary(body,record,id,now);
     context.push(d.start,d.low,d.carry);
+  }else if(kind==='reconcile'){
+    details=reconcileGap(record,id,body,now);
+    context.push(d.seen,details);
   }else if(kind==='save'){
     const trial=structuredClone(record);
     applyPolicy(trial,optionsFor(body,d.date,id),now);
     details={action:'save',before:settings(d),after:settings(trial.day),revision:trial.day.policyRevision};
   }else throw Error('Invalid preview');
-  if(['limit','override','waiver'].includes(kind)){
+  if(['limit','override','waiver','reconcile'].includes(kind)){
     const current=daily(record,record.state,now,id);
-    if(current.left===null||!record.accountObserved||!d.account||record.state.account!==d.account)
+    if((kind!=='reconcile'&&details.action!=='withdraw'&&current.left===null)||!record.accountObserved||!d.account||record.state.account!==d.account)
       throw Error('Fresh verified daily usage and account required');
     // For detecting changes during a dialog only. No input accepts this binding as consent.
     return {...details,day:d.date,timeZone:d.timeZone,used:current.used,limit:current.limit,
@@ -112,10 +145,11 @@ export function preview(record,active,id,body,now,at=now,kind='save',testAt){
 
 // Called by the local desktop request inside the existing writer transaction.
 export function commitDecision(record,active,id,kind,body,at,now,proposal){
-  if(now<at||now>=proposal.expiresAt||!['limit','waiver','override'].includes(kind)||
+  if(now<at||now>=proposal.expiresAt||!['limit','waiver','override','reconcile'].includes(kind)||
       proposal.binding!==preview(record,active,id,body,now,at,kind).binding)
     throw Error('Decision expired or state changed. Check status.');
-  if(kind==='waiver')waiverChange(record,id,body,now,true);
+  if(kind==='reconcile')reconcileGap(record,id,body,now,true);
+  else if(kind==='waiver')waiverChange(record,id,body,now,true);
   else applyPolicy(record,kind==='limit'?optionsFor('dailyLimit='+body,record.day.date,id):
     temporaryOptions(body,record,id),now,desktop);
   return {action:proposal.action,revision:record.day.policyRevision,day:record.day.date};

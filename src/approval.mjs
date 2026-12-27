@@ -6,7 +6,12 @@ export function approvalText(active,id,p){
   const scope=p.scope==='shared'?'All chats and workers on this profile':'Only this thread';
   const lines=['Fuel Guard '+active.version+' / '+active.id,scope,'Requesting thread '+id,
     'Today '+p.day+' / '+p.timeZone+' / '+p.used+' points used of '+p.limit];
-  if(p.action==='waive'||p.action==='withdraw'){
+  if(p.action==='reconcile'){
+    lines.push('Reset gap. Observed usage may be incomplete.',
+      'Accept weekly '+p.remaining+'% with reset '+new Date(p.reset*1000).toISOString()+'?',
+      'Verify your independent ledger. Set total used to '+p.total+' points.',
+      'Remaining for requesting thread: '+p.left+' points. Other grants still apply.');
+  }else if(p.action==='waive'||p.action==='withdraw'){
     const local=new Intl.DateTimeFormat('en-GB',{timeZone:p.timeZone,dateStyle:'full',timeStyle:'long'});
     lines.push(p.action==='waive'?'Suspend daily pacing until':'Withdraw waiver ending',
       local.format(new Date(p.until)),p.until,'Usage and quota alerts continue.');

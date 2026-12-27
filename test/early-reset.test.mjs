@@ -32,7 +32,9 @@ test('early weekly refill persists across callbacks, preserves carry and re-arms
   assert.equal(pending.daily.left,null);
   assert.equal((await send(33000,sample(99))).daily.left,null);
   const r=await send(49000,sample(99));
-  assert.equal(r.health,'healthy');
+  assert.equal(r.health,'degraded');
+  assert.equal(r.coverage.weekly,'fresh');
+  assert.equal(r.daily.left,null);
   assert.deepEqual([r.daily.used,r.daily.low,r.daily.reset],[89,98,next]);
   assert.equal(r.daily.earlyReset.priorLow,13);
   assert.equal((await send(66000,sample(13,prev))).daily.left,null);
@@ -130,10 +132,10 @@ test('issue 5 near-full weekly refill recovers before midnight and opens tomorro
     }
     observeAt(t-60000,opening,prior);
     r.day.settings={dailyLimit:20,thresholds:[10,5],creditStep:20};
-    assert.equal(observeAt(t,100,later).status,'unknown');
+    assert.equal(observeAt(t,100,later).status,'provisional');
     const same=observeAt(t+20000,100,later);
     const tomorrow=observeAt(t+86400000,95,later);
-    assert.deepEqual([same.status,tomorrow.status],['active','active'],'opening '+opening);
+    assert.deepEqual([same.status,tomorrow.status],['provisional','active'],'opening '+opening);
     assert.deepEqual([tomorrow.baseline,tomorrow.low,tomorrow.used,tomorrow.left],[95,95,0,20]);
   }
 });
@@ -214,4 +216,78 @@ test('a changed account cannot spend against the previous ledger after a small r
   const changed=await send(32000,sample(100,next,'another-account'));
   assert.equal(changed.daily.left,null);
   assert.equal(changed.daily.earlyReset,undefined);
+});
+
+import child from 'node:child_process';
+import {requestPolicy,changeAllowance} from '../src/plugin.mjs';
+import {preview,commitDecision} from '../src/confirmation.mjs';
+
+test('provisional total needs desktop approval and cannot refund usage or repeat',async t=>{
+  const {send,dir}=fixture(t),active={data:dir,id:'fixture',version:'0.9.3'};
+  const issuer='fixture-user',when=at+20000;
+  await send(0,sample(98,prev));
+  const report=await send(20000,sample(94));
+  assert.equal(report.daily.observedReset,next);
+  assert.equal(report.daily.reset,prev);
+  const display=process.env.DISPLAY;
+  process.env.DISPLAY=':fixture';
+  t.after(()=>{if(display===undefined)delete process.env.DISPLAY;else process.env.DISPLAY=display;});
+  let allow=false,calls=0;
+  t.mock.method(child,'spawnSync',()=>{
+    calls++;
+    return allow?{status:0,stdout:'Approved'}:{status:1};
+  });
+  const ask=(total,kind='reconcile')=>requestPolicy(active,issuer,kind,total,()=>when);
+  assert.throws(()=>changeAllowance(dir,{operation:'reconcile',authorized:true,scope:'shared',
+    issuer,date:report.daily.date,used:6,low:94,baseline:98,reset:prev},when),/desktop approval/);
+  await assert.rejects(ask('3'),/ledger total/);
+  await assert.rejects(ask('shared 30','override'));
+  await assert.rejects(ask('shared 2027-01-01T00:00:00Z','waiver'));
+  assert.equal(calls,0);
+  await assert.rejects(ask('6'),/Cancelled/);
+  assert.equal(doctor(dir,when).daily.left,null);
+  allow=true;
+  await ask('6');
+  await assert.rejects(ask('6'));
+  assert.equal(calls,2);
+  const later=await send(40000,sample(91));
+  assert.deepEqual([later.daily.used,later.daily.reset,later.daily.status],[9,next,'active']);
+  assert.equal(later.recovery,'backed-up');
+});
+
+test('dialog bound to current sample, old epoch return never discards provisional declines',()=>{
+  const g=new Guard(),r={state:g.state,accountObserved:true,bucketObserved:true};
+  const step=(ms,n,reset)=>{
+    g.update(sample(n,reset),at+ms);
+    track(r,g.state,at+ms,true);
+    return daily(r,g.state,at+ms);
+  };
+  step(0,98,prev);
+  step(20000,94,next);
+  const args=[r,{id:'fixture',version:'0.9.3',data:'fixture'},'fixture-user'];
+  const p=preview(...args,'6',at+20000,at+20000,'reconcile');
+  const back=step(40000,96,prev);
+  assert.equal(back.used,4);
+  assert.equal(back.left,null);
+  assert.throws(()=>commitDecision(...args,'reconcile','6',at+20000,at+40000,p),/changed/);
+  assert.equal(step(60000,93,prev).used,5);
+});
+
+import {waiverChange} from '../src/allowance.mjs';
+test('provisional tracking preserves withdrawal and counts declines through original deadline once',()=>{
+  const g=new Guard(),r={state:g.state,accountObserved:true,bucketObserved:true};
+  const old=at/1000+60,later=old+86400;
+  const step=(ms,n,reset)=>{
+    g.update(sample(n,reset),at+ms);
+    track(r,g.state,at+ms,true);
+    return daily(r,g.state,at+ms);
+  };
+  step(0,98,old);
+  waiverChange(r,'fixture-user','shared 2026-12-20T01:00:00Z',at,true);
+  assert.equal(step(20000,94,later).waivers.length,1);
+  waiverChange(r,'fixture-user','shared withdraw',at+20000,true);
+  const d=step(61000,91,later);
+  assert.equal(d.waivers,undefined);
+  assert.deepEqual([d.status,d.used,d.left],['provisional',7,null]);
+  assert.equal(step(80000,89,later).used,9);
 });

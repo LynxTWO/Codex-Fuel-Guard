@@ -29,7 +29,7 @@ import {readSnapshot} from './snapshot.mjs';
 import {checkpointDay,restoreDay} from './recovery.mjs';
 import {nextAction,shareReport,summary,inspectHooks,storageReason,installation,otherCopies} from './diagnostics.mjs';
 import {settings,parseChanges} from './settings.mjs';
-import {Guard,hookIdentity,explicitCodexBucket} from './core.mjs';
+import {Guard,hookIdentity,explicitCodexBucket,monitored} from './core.mjs';
 import {AppServer} from './protocol.mjs';
 import {discoverCodex} from './discovery.mjs';
 import {detectPlan,track,daily,dailyWarning,quotaAdvice,localDay} from './allowance.mjs';
@@ -267,12 +267,13 @@ async function outputWithinBudget(deliver,message,end){
 const ledgerIssue='daily balance unverified. Reconcile with the shared ledger';
 function covered(record,state,now){
   const fresh=w=>w?.available&&w.seenAt<=now&&now-w.seenAt<=90000&&(!w.resetsAt||now<w.resetsAt*1000);
-  return fresh(state.windows['codex:10080'])&&(record.plan.weeklyOnly||fresh(state.windows['codex:300']));
+  return fresh(monitored(state.windows['codex:10080']))&&(record.plan.weeklyOnly||fresh(state.windows['codex:300']));
 }
 function monitoring(record,state,now,name){
   if(record.failed)return record.readerError==='codex-not-found'?'Codex executable missing. Check PATH and restart Codex':'quota unavailable';
   const d=daily(record,state,now);
   if(d.reason==='ledger-required')return ledgerIssue;
+  if(d.status==='provisional')return 'daily usage provisional after a reset gap. Honor existing authorizations. No verified daily balance';
   if(d.status==='unknown'||(d.status==='uninitialized'&&name!=='SessionStart'))
     return 'daily allowance unavailable';
   if(!covered(record,state,now))
@@ -465,7 +466,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         const {key,threshold}=item;
         const text=quotaAdvice(item,state,record.plan);
         advice.push(text);
-        const window=state.windows[key];
+        const window=monitored(state.windows[key]);
         thresholds.push({key,threshold,...(window?{belowBy:Math.max(0,threshold-window.remaining)}:{})});
         record.history.push({recipient,at:now(),event:name,key,threshold,text,plan:record.plan.type});
       }
@@ -590,7 +591,7 @@ export function changeAllowance(dir,options,now=Date.now()){
 export async function requestPolicy(active,id,kind,body,now=Date.now){
   const {askDesktop,approvalText}=await import('./approval.mjs');
   const at=now();
-  if(!['waiver','override','limit'].includes(kind))throw Error('Unsupported policy request');
+  if(!['waiver','override','limit','reconcile'].includes(kind))throw Error('Unsupported policy request');
   const report=doctor(active.data,at,id,{proposal:{active,kind,body}});
   const p=report.preview;
   if(!p||report.recovery!=='backed-up')
@@ -702,12 +703,12 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
       return {...result,health:'degraded',recovery:'conflict',daily:{status:'unknown',left:null}};
     }
     const fresh=x=>x.available&&x.seenAt<=now&&now-x.seenAt<=90000;
-    const windows=Object.values(state.windows).filter(w=>fresh(w)&&(!w.resetsAt||now<w.resetsAt*1000));
+    const windows=Object.values(state.windows).map(monitored).filter(w=>fresh(w)&&(!w.resetsAt||now<w.resetsAt*1000));
     const credits=Object.values(state.credits).filter(fresh);
     const coverageOf=x=>failed||!x?.available?'unavailable':
       !fresh(x)?'stale':x.resetsAt&&now>=x.resetsAt*1000?'expired':'fresh';
     const coverage={fiveHour:plan?.weeklyOnly&&!failed&&fresh({available:true,seenAt:state.lastSample})?'not-applicable':coverageOf(state.windows['codex:300']),
-      weekly:coverageOf(state.windows['codex:10080']),credits:coverageOf(state.credits.codex)};
+      weekly:coverageOf(monitored(state.windows['codex:10080'])),credits:coverageOf(state.credits.codex)};
     // No verified hook field for Astra Persistent Mode in the qualified build.
     // Goal status, thread lifetime and reasoning effort are not substitutes.
     const recipients=db.prepare("SELECT 1 FROM sqlite_schema WHERE name='recipients'").get();
@@ -750,7 +751,7 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
       }
     }
     const health=failed?'unavailable':now-state.lastSample>90000?'stale':
-      ['unknown','unconfigured','uninitialized'].includes(allowance.status)||(record.day&&!record.recoveryDigest)?'degraded':
+      ['unknown','unconfigured','uninitialized','provisional'].includes(allowance.status)||(record.day&&!record.recoveryDigest)?'degraded':
       !last||result.lastFailure?.at>last.at?'degraded':
       coverage.weekly==='fresh'&&['fresh','not-applicable'].includes(coverage.fiveHour)?'healthy':'degraded';
     return {...result,metricsMissed:record.metricsMissed,missedByBuild:record.missedByBuild?.filter(x=>x.date>=new Date(Date.parse(localDay(now))-29*86400000).toISOString().slice(0,10)),reason:record.readerError,settings:settings(record.day),mode:last?.mode??'unknown',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
@@ -788,8 +789,8 @@ if(isMain(process.argv[1])){
     }
   }else if(['handoff-export','handoff-preview','handoff-apply'].includes(command)){
     await transferCommand(byProfile?active:null,command,process.argv.slice(4));
-  }else if(['request-waiver','request-override','request-limit'].includes(command)){
-    if(!byProfile||!active||process.argv.length!==(command==='request-limit'?5:6))
+  }else if(['request-waiver','request-override','request-limit','request-reconcile'].includes(command)){
+    if(!byProfile||!active||process.argv.length!==(['request-limit','request-reconcile'].includes(command)?5:6))
       throw Error('Use the installed --profile command with only the requested values.');
     try{
       const saved=await requestPolicy(active,process.env.CODEX_THREAD_ID,command.slice(8),process.argv.slice(4).join(' '));
@@ -862,7 +863,7 @@ if(isMain(process.argv[1])){
     if(command!=='report')result.nextAction=nextAction(result);
     console.log(JSON.stringify(command==='report'?shareReport(result):result,null,2));
   }else if(process.argv[2]&&process.argv[2]!=='--advisories'){
-    throw Error('Unknown command. Use setup, status, doctor, report, preview, preview-override, preview-waiver, preview-test, configure, reconcile, request-override, request-limit, request-waiver or arm-test.');
+    throw Error('Unknown command. Use setup, status, doctor, report, preview, preview-override, preview-waiver, preview-test, configure, reconcile, request-override, request-limit, request-reconcile, request-waiver or arm-test.');
   }else{
     const start=performance.now();
     const dir=process.env.PLUGIN_DATA;

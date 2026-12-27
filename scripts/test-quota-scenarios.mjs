@@ -32,10 +32,20 @@ for(const opening of [98,99]){
           assert.equal(b===null,delay<15);
           const paired=b&&a.reset===b.reset&&delay>=15&&delay<=3600;
           const real=kind==='reset',truth=last.actualDaily;
-          const confirmed=last.measuredDaily!==null;
+          const confirmed=last.confirmed;
+          for(const row of [first,last]){
+            assert.equal(row.status,'provisional');
+            assert.equal(row.left,null);
+            assert.equal(row.floor,null);
+            assert.equal(row.weekly,(row.reading??a).balance);
+            assert.equal(row.observed,Math.max(0,opening-row.weekly));
+            assert.ok(row.observed<=row.actualDaily);
+          }
           assert.equal(confirmed,!!paired&&a.balance===100&&b.balance===100);
-          assert.equal(tomorrow.status,confirmed?'active':'uninitialized');
-          score('0.9.3 candidate',real,last.measuredDaily,truth);
+          assert.equal(tomorrow.status,confirmed?'active':'provisional');
+          assert.equal(tomorrow.observed,0);
+          assert.equal(tomorrow.left!==null,confirmed);
+          score('corroborated epoch',real,confirmed?last.observed:null,truth);
           score('one full + matching reset',real,paired&&a.balance===100?100-b.balance:null,truth);
           score('visible rise + matching reset',real,paired&&a.balance>initial.reading.balance?100-b.balance:null,truth);
           score('two matching dates alone',real,paired?100-b.balance:null,truth);
@@ -57,8 +67,10 @@ for(const before of [0,4,16]){
     [81,'hook'],[90,'spend',6],[110,'hook']]);
   if(hidden.length)assert.deepEqual(trace(rows),hidden[0].trace);
   const last=rows.at(-1);
-  assert.equal(last.measuredDaily,6);
-  hidden.push({trace:trace(rows),spent:last.actualDaily,recorded:last.measuredDaily});
+  assert.equal(last.measuredDaily,null);
+  assert.equal(last.status,'provisional');
+  assert.equal(last.observed,6);
+  hidden.push({trace:trace(rows),spent:last.actualDaily,recorded:last.observed});
 }
 console.table(hidden.map(({spent,recorded})=>({spent,recorded})));
 
@@ -75,7 +87,7 @@ assert.deepEqual(pair.map(rows=>rows.at(-1).actualDaily),[6,4]);
 for(const opening of [98,99]){
   const offline=await run(opening,[[0,'hook'],[60,'reset'],[61,'hook'],[70,'offline'],
     [81,'hook'],[82,'online'],[101,'hook'],[121,'hook']]);
-  assert.deepEqual(offline.map(r=>r.status),['active','unknown','unknown','unknown','active']);
+  assert.deepEqual(offline.map(r=>r.status),['active','provisional','unknown','provisional','provisional']);
   const midnight=await run(opening,[[0,'hook'],[28780,'reset'],[28790,'hook'],[28810,'hook']]);
   assert.equal(midnight.at(-1).status,'active');
   const scheduled=await run(opening,[[0,'hook'],[5*day-90,'hook'],[5*day,'reset'],
@@ -91,7 +103,7 @@ for(const addRead of [false,true]){
     if(addRead)events.push([76,'hook']);
     events.sort((a,b)=>a[0]-b[0]);
     const rows=await run(99,events);
-    if(rows.at(-1).status==='active')confirmed++;
+    if(rows.at(-1).confirmed)confirmed++;
     reads+=rows.filter(r=>r.reading!==null).length;
   }
   console.log({addRead,confirmed,outOf:8,reads});
@@ -108,8 +120,10 @@ for(const intermediate of [99,100]){
   assert.equal(rows[1].balance,98);
   assert.equal(a.balance,intermediate);
   assert.equal(rows[2].measuredDaily,null);
+  assert.equal(rows[2].observed,1);
   const firstFull=a.balance===100;
   const rise=a.balance>rows[0].reading.balance;
   console.log({intermediate,firstFull,rise,actual:rows[2].actualDaily,inferred:100-b.balance});
 }
+assert.equal(runs,389);
 console.log('PASS',runs,'isolated runs. Synthetic coverage, not real-world frequency.');
