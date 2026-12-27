@@ -45,7 +45,7 @@ Two disposable app-server starts per host listed four skills and three untrusted
 - [x] 3.7 Replace temporary permission tokens with explicit desktop approval. Reject fake hook input, flags, stale decisions and cancellation. Update packaged guidance and qualify the universal build.
 - [ ] 3.8 Independently verify native desktop approval, decline and timeout on each supported OS.
 
-- [ ] 3.9 Reproduce issue #5, confirm identified near-full refills conservatively, diagnose ambiguous evidence and rerun qualification.
+- [x] 3.9 Reproduce issue #5, confirm identified near-full refills conservatively, diagnose ambiguous evidence and rerun qualification.
 
 ## 4. 0.9.4 — Predictive warnings
 
