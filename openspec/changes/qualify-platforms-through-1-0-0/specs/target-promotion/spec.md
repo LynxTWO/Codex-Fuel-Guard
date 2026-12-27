@@ -45,3 +45,15 @@ Stable SHALL require documented maintainer approval, no unresolved critical issu
 #### Scenario: Withdrawal
 - **WHEN** a target develops a critical regression
 - **THEN** withdraw its eligibility and identify the verified fallback and affected digests
+
+### Requirement: Public listing lifecycle
+
+Public listings SHALL identify Chaosbrand Workshop, free MIT licensing, the approved GitHub release and its supported targets. Each submission MUST require documented channel eligibility and explicit owner approval for that destination and content.
+
+#### Scenario: Hooks ineligible or terms unresolved
+- **WHEN** a channel excludes required lifecycle hooks or eligibility or consent remains unclear
+- **THEN** defer that submission, record the reason and keep the verified GitHub download available
+
+#### Scenario: A listed target loses support
+- **WHEN** an advertised artifact loses eligibility
+- **THEN** flag affected listings for correction or withdrawal, identify the verified fallback if available and track resolution on each channel

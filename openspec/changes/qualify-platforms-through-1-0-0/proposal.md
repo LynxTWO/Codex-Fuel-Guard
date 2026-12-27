@@ -12,12 +12,13 @@ The frozen 0.9.0 beta passed local checks but a single missing Desktop target bl
 - **0.9.4** Offer conservative estimates of time remaining at recent shared consumption rates.
 - **0.9.5** Add optional external worker observation and checkpoint advice where supported.
 - **1.0.0** Qualify each OS and architecture independently. Publish a support matrix and restrict stable assets to qualifying builds.
+- **1.0.1** Prepare free, MIT-licensed public distribution under Chaosbrand Workshop. Keep GitHub Releases as the primary download source and pursue eligible listings with separate owner approval.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `target-promotion` governs release decisions and withdrawal per artifact.
+- `target-promotion` governs release decisions, public listings and withdrawal per artifact.
 - `monitoring-continuity` covers reliability, setup and recovery across versions.
 - `cross-device-reconciliation` governs repeated private transfers and conflicting histories.
 - `allowance-forecasting` governs evidence quality and advisory timing.

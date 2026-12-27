@@ -78,3 +78,12 @@ Two disposable app-server starts per host listed four skills and three untrusted
 ### Native checklist for each proposed stable artifact
 
 Use the [Desktop checklist](../../../docs/beta-checklist.md) and [evidence form](../../../docs/beta-evidence.md). Require independent native installation, trust and execution of all three hooks, four skills, settings, quota comparison, permissions, second project, restart, upgrade, paired rollback and removal. Verify ordinary and persistent synthetic warning receipt, duplicate suppression, extension request and decision separately. Require at least 100 normal refreshes over two or more active local dates, at least 99% success, no current outage and zero missed writes. Do not manufacture traffic. A documented blocker completes only the assessment, never the missing proof. Carry outstanding target evidence forward explicitly.
+
+## 7. 1.0.1 — Public distribution
+
+- [ ] 7.1 Verify at least one published stable target, its checksum, support matrix and rollback instructions. Block submissions if none qualify.
+- [ ] 7.2 Recheck OpenAI Community Plugins, Codex Marketplace and CodexStacks against current hook, licensing, installer and update rules. Record dated sources and a decision per channel.
+- [ ] 7.3 Prepare Chaosbrand Workshop listing copy, MIT license link, gauge artwork, accessible captions and screenshots with synthetic data. Explain advisory limits, privacy, Node prerequisites and global hook permissions.
+- [ ] 7.4 Test the listing links and first-use guide from an isolated profile. Cover checksum verification, install, trust, configuration, diagnostics, upgrade, rollback and uninstall.
+- [ ] 7.5 Present each eligible submission for owner approval. Obtain separate consent for any contributor agreement. Submit only approved material and record links, responses or blockers. Distinguish submission from acceptance.
+- [ ] 7.6 Assign a maintenance owner and support route. Recheck listings at each release and rehearse correction or removal after a target withdrawal, including fallback and follow-up verification.

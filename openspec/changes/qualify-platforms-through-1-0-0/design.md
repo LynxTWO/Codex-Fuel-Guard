@@ -55,6 +55,14 @@ Verify the installed runtime schema, event scope and identity in disposable sess
 
 Freeze one reviewed source revision and immutable assets. Emit the support matrix in the release notes, kits and diagnostics. A stable release needs at least one approved stable target. Keep other artifacts on explicitly separate prereleases. Publish only on a separate user instruction. Revoke affected eligibility immediately when evidence is invalidated and retain a known-good rollback path.
 
+### 1.0.1 — Public distribution
+
+Start after at least one 1.0.0 target is signed off and published. Link to the exact approved GitHub release, checksum and platform matrix. Listing work alone needs no rebuilt ZIP. A new binary, repack or installation path needs its own applicable qualification before recommendation.
+
+Recheck the [channel review](../../../docs/channels.md) against current rules. Prioritize OpenAI Community Plugins if lifecycle hooks qualify. Evaluate Codex Marketplace and CodexStacks separately for discovery. Distinguish the OpenAI public directory from the community repository. Skip incompatible channels and retain all three hooks. Review installer ownership, update behavior and permissions before recommending any third-party installer.
+
+Keep a dated record of policy links, eligibility, submission approval, review outcomes and public URLs. Obtain separate authorization before external contact, agreement acceptance or submission. Track each listing against supported artifacts and withdraw obsolete claims when support changes.
+
 ## Risks / Trade-offs
 
 - Sparse telemetry → show unknown and keep absolute warnings available.
