@@ -16,3 +16,11 @@ Before changing code, the sandbox regression suite reproduced rejection of a sin
 ## Native checklist (open)
 
 In an isolated installed profile with fresh verified daily accounting, request a shared waiver ending after the next local midnight. Verify the local date, zone, UTC expiry, scope and requesting thread. Decline, close and time out separate requests and check for an unchanged policy revision each time. Approve one request yourself. Read back the revision and expiry, restart, check a second chat, then withdraw from the original thread. Repeat with a thread-only waiver and confirm that another thread receives no permission. Keep normal usage and quota warnings enabled. Record OS, plugin digest, outcome and failure category only. Do not share account data, prompts or raw logs.
+
+## Windows x64 qualification
+
+Clean implementation commit `2f0deb92c932539a09ef7104a03e7efcc617c867`, Node 24.17.0. The universal alpha gate passed. SHA-256 of `fuel-guard-0.9.3-universal-picker.zip` is `ba698a101bf05e3d947dcf6247492658096926034aae442b37570cf838b4b366`.
+
+231 functional passes, 2 expected Unix skips, 44 tracked incidents, 21 stress passes, 11 of 11 mutations detected and 23 first-use passes. The 48-recipient burst delivered once to every recipient with no lock or quota timeout and a maximum of 1,898 ms. Handoff replay covered 160 ledgers, 960 orders and 5,760 previews. All five packages built. Reset and upgrade probes passed. The first development run exposed an obsolete incident label and an archive check requiring a new module in pre-0.9 versions. Both were corrected before clean qualification.
+
+A separate Windows CLI probe (0.180.0-alpha.5.1) saw three untrusted hooks and four skills twice. Read-only status, doctor binding and three PowerShell echo launches passed in a disposable profile. Codex skipped PATH alias creation under the temporary directory. No live upgrade or trust changes. No independent Desktop or non-Windows native result is claimed.
