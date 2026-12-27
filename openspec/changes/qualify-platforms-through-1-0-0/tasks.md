@@ -20,6 +20,20 @@ Follow [design](design.md) and [target promotion](specs/target-promotion/spec.md
 - [x] 2.5 Integrate the universal picker, reject relative launcher roots, bind hook diagnostics to the installed command and source, and exercise Windows rollback from the universal build to both previous pickers.
 - [ ] 2.6 Collect independent Desktop results for the universal digest separately for each target.
 
+- [x] 2.7 Record independent isolated 0.9.2 launcher evidence separately from Desktop qualification.
+
+### 0.9.2 independent isolated results
+
+[LynxTWO's PR #3 report](https://github.com/tuhs1985/Codex-Fuel-Guard/pull/3#issuecomment-8120227544) on 2026-12-27 covers the single v0.9.2-beta universal picker, SHA-256 `0f3a45dfc37f04b9cc00818b231953f56928f8f63cbb492dd260f3bfcaafcac5`. The tester verified both the approved and GitHub asset digests.
+
+| Host | Node | Codex CLI | Isolated result |
+|---|---|---|---|
+| Apple Silicon macOS | 24.21.0 | 0.180.0-alpha.5.1 | Pass |
+| Windows 11 x64 | 24.13.0 | 0.180.0-alpha.5.1 | Pass |
+| Ubuntu x64 | 24.21.0 | 0.179.0-alpha.5.1 | Pass |
+
+Two disposable app-server starts per host listed four skills and three untrusted hooks with the expected ID, commands and three-second timeout. Read-only status identified version and architecture. Synthetic echo checks rejected 9/9 relative roots and accepted 9/9 absolute roots with stdin, advisory flag and data path intact. No Desktop import, trust change, live warning, restart persistence, cross-device accounting or Linux ARM64 result. This evidence applies only to the specified digest.
+
 ## 3. 0.9.3 — Local approvals and same-account reconciliation
 
 - [x] 3.1 Define a bounded transfer format and compatibility rules. Test prior records, incompatible identity, zone, clock, policy, reset chain and malformed input.
@@ -30,6 +44,8 @@ Follow [design](design.md) and [target promotion](specs/target-promotion/spec.md
 - [x] 3.6 Carry verified local waivers across days with exact expiry, withdrawal, scope, recovery, metering and identity tests.
 - [x] 3.7 Replace temporary permission tokens with explicit desktop approval. Reject fake hook input, flags, stale decisions and cancellation. Update packaged guidance and qualify the universal build.
 - [ ] 3.8 Independently verify native desktop approval, decline and timeout on each supported OS.
+
+- [ ] 3.9 Reproduce issue #5, confirm identified near-full refills conservatively, diagnose ambiguous evidence and rerun qualification.
 
 ## 4. 0.9.4 — Predictive warnings
 

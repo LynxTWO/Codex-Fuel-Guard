@@ -1,6 +1,7 @@
 {
   "account-snapshot": "parse actual installed 0.153.4 response",
   "threshold-repeat": "20, 10, 5 crossing and duplicate suppression",
+  "near-full-refill": "issue 5 near-full weekly refill",
   "weekly-refill": "early weekly refill persists across callbacks",
   "mac-bundle": "Mac desktop bundles resolve nested and flat CLIs",
   "desktop-newline": "save and reconcile once with a single terminal \"\\n\"",

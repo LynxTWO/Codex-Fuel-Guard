@@ -48,3 +48,14 @@ A temporary change MUST require an independent user decision without pasting a c
 #### Scenario: Withdrawal or expiry
 - **WHEN** the issuer withdraws with approval or the expiry instant arrives
 - **THEN** resume ordinary pacing with all usage retained and respect any other applicable grants
+
+### Requirement: Corroborated small early weekly refill
+The guard SHALL recover a verified refill from 98 or 99 percent to full before the prior deadline, preserving all measured spending. Fuel Doctor SHALL distinguish insufficient evidence from a failed read.
+
+#### Scenario: Overnight continuation
+- **WHEN** two eligible full samples confirm the same new reset and the next work day starts at 95 percent
+- **THEN** the new day starts from 95 without a refund or carry from yesterday
+
+#### Scenario: Uncertain transition
+- **WHEN** evidence is incomplete, conflicting or the account changes
+- **THEN** the old candidate cannot grant a reset and ordinary accounting requires independent valid evidence

@@ -17,7 +17,7 @@ Before changing code, the sandbox regression suite reproduced rejection of a sin
 
 In an isolated installed profile with fresh verified daily accounting, request a shared waiver ending after the next local midnight. Verify the local date, zone, UTC expiry, scope and requesting thread. Decline, close and time out separate requests and check for an unchanged policy revision each time. Approve one request yourself. Read back the revision and expiry, restart, check a second chat, then withdraw from the original thread. Repeat with a thread-only waiver and confirm that another thread receives no permission. Keep normal usage and quota warnings enabled. Record OS, plugin digest, outcome and failure category only. Do not share account data, prompts or raw logs.
 
-## Windows x64 qualification
+## Original Windows x64 qualification before issue 5
 
 Clean implementation commit `2f0deb92c932539a09ef7104a03e7efcc617c867`, Node 24.17.0. The universal alpha gate passed. SHA-256 of `fuel-guard-0.9.3-universal-picker.zip` is `ba698a101bf05e3d947dcf6247492658096926034aae442b37570cf838b4b366`.
 

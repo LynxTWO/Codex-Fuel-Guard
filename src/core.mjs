@@ -172,8 +172,20 @@ export function initialState() {
 // Only a full, identified weekly snapshot can corroborate an unscheduled
 // refill. Store one candidate across invocations, never a history of polls.
 function earlyRefill(old,w,at,identified){
-  if(!identified||w.key!=='codex:10080'||w.resetsAt>at/1000+604860||
-     w.remaining<old.remaining+3||(w.remaining<90&&w.remaining<old.remaining+20)){
+  if(!identified||w.key!=='codex:10080'||w.resetsAt>at/1000+604860){
+    delete old.refill;
+    return;
+  }
+  // The ordinary minimum rise is impossible from 98 or 99. Only two
+  // exact full readings can corroborate that case, never a smaller rise.
+  const topOff=(old.remaining===98||old.remaining===99)&&w.remaining===100;
+  if(topOff&&old.verifiedOpening!==true){
+    delete old.refill;
+    old.resetBlock='unverified-opening';
+    return;
+  }
+  if(!topOff&&(w.remaining<old.remaining+3||(w.remaining<90&&w.remaining<old.remaining+20))){
+    old.resetBlock='insufficient-increase';
     delete old.refill;
     return;
   }
@@ -197,14 +209,16 @@ export class Guard {
     const s = this.state,
       c = this.config;
     if (at <= s.lastSample) return [];
+    const previous=s.windows['codex:10080'];
+    if(previous)delete previous.resetBlock;
     let parsed;
     try{parsed=parseSnapshot(raw);}catch(error){
       if(s.windows['codex:10080'])delete s.windows['codex:10080'].refill;
       if(!partial)for(const credit of Object.values(s.credits)){credit.available=false;credit.recovery=0;}
       throw error;
     }
-    const identified=!partial&&typeof raw.accountId==='string'&&!!raw.accountId.trim()&&
-      parsed.account===(s.account??s.windows['codex:10080']?.accountAnchor)&&explicitCodexBucket(raw);
+    const explicit=!partial&&typeof raw.accountId==='string'&&!!raw.accountId.trim()&&explicitCodexBucket(raw);
+    const identified=explicit&&parsed.account===(s.account??previous?.accountAnchor);
     if (parsed.account && s.account && parsed.account !== s.account) {
       s.windows = {};
       s.credits = {};
@@ -255,6 +269,7 @@ export class Guard {
       if (!old || reset || early) old = { fired: [], recovery: {}, event: null };
       if(early)old.early=early;
       Object.assign(old, w, { seenAt: at, available: true });
+      if(w.key==='codex:10080')old.verifiedOpening=explicit;
       const thresholds=thresholdsFor(c,w.minutes);
       for (const t of thresholds) {
         if (w.remaining >= t + c.hysteresis) {

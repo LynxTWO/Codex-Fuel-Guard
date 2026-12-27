@@ -731,7 +731,9 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
     result.deliveryTest={...(test?.scenario==='gap'?{scenario:'gap'}:{}),output:!test?'none':test.output??(now<test.at||now-test.at>=300000?'expired':'armed'),
       receipt:'unverified'};
     const allowance=daily(record,state,now,id);
-    if(state.windows['codex:10080']?.refill)allowance.resetCheck='awaiting-confirmation';
+    const weeklyReset=state.windows['codex:10080'];
+    if(!failed&&weeklyReset?.resetBlock)allowance.resetCheck=weeklyReset.resetBlock;
+    else if(!failed&&weeklyReset?.refill)allowance.resetCheck='awaiting-confirmation';
     if(record.day?.earlyReset&&record.day.date===allowance.date)allowance.earlyReset=record.day.earlyReset;
     if(record.day?.date===allowance.date){
       const day=record.day,h=day.handoff;

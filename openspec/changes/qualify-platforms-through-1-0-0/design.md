@@ -29,6 +29,10 @@ A missing artifact is unavailable. Report blockers separately from maturity. Ret
 
 Keep the external Node 24 and SQLite prerequisite until a bundled option passes its separate native gate. Prefer installed profile resolution over hardcoded version paths. Guide the user through prerequisite checks, import, enablement, trust, preview and readback. A missing live listing is inconclusive. Provide one actionable fallback when a sandbox blocks storage. Never require global instructions, new blanket permissions or silent trust. Quiesce writers before a paired backup and verify recovery before switching.
 
+### 0.9.3 small early refills
+
+[Issue 5](https://github.com/tuhs1985/Codex-Fuel-Guard/issues/5) showed a blind spot at the top of the weekly range. Keep the ordinary three-point and twenty-point tests. For a verified 98% or 99% opening only, require repeated exact 100% observations of the same identified weekly bucket and plausible new reset, separated by 15 seconds to one hour. Never infer a refill from a decline. Keep blocked evidence distinct from reader failures. Use the ordinary early-reset accounting and preserve daily minima, carry and policy. No manual balance injection.
+
 ### 0.9.3 waiver authorization
 
 A request can come from an agent. Only an affirmative local desktop decision on a fixed summary can authorize a temporary policy change. Deny on timeout, headless operation, drift or missing evidence. No prompt text, transport checksum, CLI switch or worker message is approval. Keep the UI outside hooks and SQLite transactions. Revalidate scope, issuer, account, date, policy revision, reset, expiry and relevant balances before the atomic save. Continue accounting at midnight and carry only still-active waivers for the same verified account and time zone. Absolute UTC expiry is exclusive, including across DST. Retain only local evidence and never export waivers. Protect against agent commands through supported interfaces. A same-user process with arbitrary file writes or desktop control is outside this trust boundary.
