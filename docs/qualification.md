@@ -68,3 +68,19 @@ Set opening to whole weekly percentage points, start to an ISO instant, and even
 - `"offline"` and `"online"` change provider availability. Schedule explicit resets at deadlines.
 
 Use unique hook times, at most 500 events and up to 30 days. The host time zone defines midnight. A null reading indicates no provider call. A null measuredDaily means unverified accounting. actualDaily counts simulated spending since the start of the scenario on that local day. Only simulated readings are supplied to Fuel Guard. Two identical reading sequences can conceal different spending. Never use simulator output to change a real allowance.
+
+### Sparse reset experiment
+
+Run `npm run test:quota` for 389 deterministic offline scenarios. A `[61,"misreport",100]` event substitutes 100% on the next successful uncached read while leaving the simulated provider balance unchanged.
+
+The main UTC matrix covers 98% and 99% openings, resets and date-only shifts, 0/1/2/6/20/79 points spent before observation, 0/1/5 between observations and gaps of 5/15/60/3600/3601 seconds. It checks the real 0.9.3 candidate and scores alternative rules offline using only the readings delivered to it. A matched pair requires two fresh readings 15–3,600 seconds apart. Outcomes count decisions by the second hook after the event. This deliberately difficult grid does not measure field probabilities.
+
+| Rule | Detected of 180 resets | False positives of 180 date changes |
+|---|---:|---:|
+| Candidate | 6 | 0 |
+| First full, then same reset | 18 | 0 |
+| First higher than opening, then same reset | 27 | 0 |
+| Two matching changed dates | 108 | 108 |
+| First changed date | 180 | 180 |
+
+Separate scenarios exercise hidden spending, equivalent telemetry, reader outages, midnight, scheduled resets, extra reads and faulty balances. A synthetic hook 15 seconds after a full reading improved confirmation from 1/8 to 4/8 at the cost of eight extra reads. A single faulty 100% reading fooled both relaxed balance rules. Spending 0, 4 or 16 points just before a hidden refill and 6 afterward produced identical readings. The candidate reported 6 used for all three. A confirmed reset alone cannot verify total spending. Keep unexplained intervals visible as provisional and avoid granting additional spending from an inferred balance.

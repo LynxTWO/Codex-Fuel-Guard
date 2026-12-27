@@ -17,7 +17,7 @@ export async function simulate({opening=98,start='2026-10-13T16:00:00Z',events})
   fs.mkdirSync(root,{recursive:true});
   const dir=fs.mkdtempSync(path.join(root,'quota-simulation-'));
   const rows=[],cost=new Map();
-  let balance=opening,reset=epoch/1000+5*day,last=-1,lastHook=-1,online=true;
+  let balance=opening,reset=epoch/1000+5*day,last=-1,lastHook=-1,online=true,misreport=null;
   try{
     for(const action of events){
       check(Array.isArray(action),'expected [second, action, optional value]');
@@ -37,6 +37,11 @@ export async function simulate({opening=98,start='2026-10-13T16:00:00Z',events})
         cost.set(date,(cost.get(date)??0)+value);
         continue;
       }
+      if(op==='misreport'){
+        check(Number.isInteger(value)&&value>=0&&value<=100&&misreport===null,'one pending faulty reading');
+        misreport=value;
+        continue;
+      }
       if(op==='offline'||op==='online'){online=op==='online';continue;}
       check(op==='hook'&&sec>lastHook,'unique hook time or known action');
       lastHook=sec;
@@ -48,9 +53,10 @@ export async function simulate({opening=98,start='2026-10-13T16:00:00Z',events})
         dir,initialize:true,now:()=>at,
         read:async()=>{
           if(!online){reading='offline';throw Error('simulated outage');}
-          reading={balance,reset};
+          reading={balance:misreport??balance,reset};
+          misreport=null;
           return {accountId:'fixture',rateLimits:{limitId:'codex',planType:'pro',
-            primary:{windowDurationMins:10080,usedPercent:100-balance,resetsAt:reset}}};
+            primary:{windowDurationMins:10080,usedPercent:100-reading.balance,resetsAt:reset}}};
         },
         deliver:async out=>warnings.push(out.hookSpecificOutput.additionalContext)
       });
