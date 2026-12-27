@@ -55,3 +55,16 @@ See [offline private observations](private-evidence.md). The desktop review sepa
 In the Actions summary look for the failing fixture and assertion line. Use the matching checkout when resolving those lines. The uploaded report retains only limited failure metadata, including source locations, selected numeric assertion values and known error codes. Raw TAP stays local. For the slow burst compare p50Ms, p95Ms and maxMs (spawn through exit), workerMaxMs (process lifetime at output), refreshMaxMs, lockTimeouts, quotaTimeouts, errors and deliveredOnce. Missing metrics are unknown. Keep separate suites serial on shared runners while preserving the 48-process burst.
 
 Run node scripts/benchmark.mjs baseline and then node scripts/benchmark.mjs candidate in separate passes on the same host. The former extracts frozen 179b81d. Keep row zero as warm-up only. See validation-0.9.1.md for the results.
+
+## Offline quota simulator
+
+Run `npm run simulate` with Node 24 from the repository. For machine-readable output use `node scripts/simulate-quota.mjs test/fixtures/unseen-refill.json --json`. Omit the filename to replay the six built-in cases. Simulated time advances immediately. Each scenario gets a new disposable ledger under .local. The real observe and doctor functions run with a synthetic weekly provider and captured output. No Codex subprocess, live account, hook registration, desktop action or model request is involved.
+
+Set opening to whole weekly percentage points, start to an ISO instant, and events to an ordered list of arrays. The initial reset is five days away. Each array starts with elapsed seconds.
+
+- `[0,"hook"]` triggers a tool boundary. Optional third field names a recipient such as `"sim-peer"`.
+- `[60,"reset"]` restores 100% and schedules a reset seven days later. `"reschedule"` moves only the timestamp.
+- `[61,"spend",6]` consumes six points, even with no hook.
+- `"offline"` and `"online"` change provider availability. Schedule explicit resets at deadlines.
+
+Use unique hook times, at most 500 events and up to 30 days. The host time zone defines midnight. A null reading indicates no provider call. A null measuredDaily means unverified accounting. actualDaily counts simulated spending since the start of the scenario on that local day. Only simulated readings are supplied to Fuel Guard. Two identical reading sequences can conceal different spending. Never use simulator output to change a real allowance.

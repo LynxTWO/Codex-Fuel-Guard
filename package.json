@@ -8,6 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "simulate": "node scripts/simulate-quota.mjs",
     "qualify": "node scripts/qualify.mjs",
     "test": "node --test test/*.test.mjs",
     "test:first-use": "node --test scripts/first-use.mjs",
