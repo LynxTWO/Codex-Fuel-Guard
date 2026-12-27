@@ -259,6 +259,7 @@ export class Guard {
           if(!identified||w.key!=='codex:10080'||!old.verifiedOpening||
              w.resetsAt>at/1000+604860)continue;
           tentative=true;
+          old.pendingReset=w.resetsAt;
           old.observation={...w,seenAt:at,available:true};
         }
       }else if(old?.refill)delete old.refill;
@@ -279,9 +280,15 @@ export class Guard {
         w.resetsAt &&
         w.resetsAt > old.resetsAt &&
         at >= old.resetsAt * 1000;
-      if (!old || reset || early) old = { fired: [], recovery: {}, event: null };
+      // Do not replay a crossing already delivered for this same
+      // displaced epoch just because the original deadline passed.
+      const continued=reset&&Math.abs(old.pendingReset-w.resetsAt)<=60;
+      if (!old || (reset&&!continued) || early) old = { fired: [], recovery: {}, event: null };
       if(early)old.early=early;
-      if(!tentative)Object.assign(old, w, { seenAt: at, available: true });
+      if(!tentative){
+        delete old.pendingReset;
+        Object.assign(old, w, { seenAt: at, available: true });
+      }
       if(w.key==='codex:10080')old.verifiedOpening=explicit;
       const thresholds=thresholdsFor(c,w.minutes);
       for (const t of thresholds) {

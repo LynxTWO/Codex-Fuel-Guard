@@ -85,6 +85,7 @@ export function track(record,state,now,work){
       openedAt:w.seenAt,closed:[],identityGap:!record.accountObserved||!record.bucketObserved};
     if(anchor.observation){
       record.day.provisional=true;
+      record.day.pendingReset=w.resetsAt;
       record.day.reset=anchor.resetsAt;
       delete record.day.closed;
     }
@@ -97,6 +98,7 @@ export function track(record,state,now,work){
   // corroborated. A displaced date alone never creates another 100 points.
   if(anchor.observation){
     d.provisional=true;
+    d.pendingReset=w.resetsAt;
     delete d.closed;
     d.low=Math.min(w.remaining,d.low);
     d.seen=w.seenAt;
@@ -120,14 +122,16 @@ export function track(record,state,now,work){
       if(d.closed.length>=maxPeriods-1)delete d.closed;
       else d.closed.push({reset:d.reset,start:d.start,low:d.low});
     }
-    if(d.provisional&&!early)d.low=Math.min(w.remaining,d.low);
+    const continued=d.provisional&&!early&&Math.abs(d.pendingReset-w.resetsAt)<=60;
+    if(continued)d.low=Math.min(w.remaining,d.low);
     d.carry+=d.start-d.low;
     // Reaching the prior deadline after a displaced reading is not
     // evidence of another refill. Avoid charging the same decline twice.
-    d.start=d.provisional&&!early?w.remaining:100;
+    d.start=continued?w.remaining:100;
     d.low=early?w.early.low:d.start;
     d.reset=w.resetsAt;
   }
+  delete d.pendingReset;
   d.low=Math.min(d.low,w.remaining);
   d.seen=w.seenAt;
 }

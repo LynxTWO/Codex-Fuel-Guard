@@ -82,6 +82,7 @@ function reconcileGap(record,id,body,now,commit=false){
     if(anchor.observation){
       Object.assign(anchor,anchor.observation);
       delete anchor.observation;
+      delete anchor.pendingReset;
       delete anchor.resetBlock;
       delete anchor.refill;
       delete anchor.early;
@@ -91,6 +92,7 @@ function reconcileGap(record,id,body,now,commit=false){
     d.carry=total-(d.start-d.low);
     d.reconciled={issuer:id,at:now,used:total,reset:d.reset};
     delete d.provisional;
+    delete d.pendingReset;
     delete d.closed;
     d.policyRevision=(d.policyRevision??0)+1;
   }
