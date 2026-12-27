@@ -331,31 +331,26 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
   const active={...report.installation,data:target};
   const read=async()=>({...fixtureReading(reset),accountId:'fixture-account'});
   await api.observe({session_id:id,hook_event_name:'PostToolUse'},{dir:target,active,read,deliver:async()=>{}});
-  for(const value of ['floor=53','revoke']){
+  assert.throws(()=>api.changeAllowance(target,{issuer:id,authorized:true,date:day,scope:'shared',limit:90}),
+    /desktop approval/);
+  for(const [kind,scope,value] of [['override','thread','floor=53'],
+      ['waiver','shared',new Date(Date.now()+172800000).toISOString().split('.')[0]+'Z']]){
     let preview;
     run(acl,[target,'/deny','*S-1-1-0:(WD,AD)']);
-    try{
-      preview=JSON.parse(call('preview-override','thread',value));
-    }finally{run(acl,[target,'/remove:d','*S-1-1-0']);}
-    const prompt=preview.confirmation;
-    await api.observe({session_id:id,hook_event_name:'UserPromptSubmit',prompt},
-      {dir:target,active,read,deliver:async()=>{}});
-    assert.equal(status().daily.threadGrant,value==='revoke'?null:18);
-    assert.equal(status().daily.policyRevision,preview.revision);
-  }
-  for(const value of [new Date(Date.now()+60000).toISOString().split('.')[0]+'Z','withdraw']){
-    let preview;
-    run(acl,[target,'/deny','*S-1-1-0:(WD,AD)']);
-    try{preview=JSON.parse(call('preview-waiver','shared',value));}
+    try{preview=JSON.parse(call('preview-'+kind,scope,value));}
     finally{run(acl,[target,'/remove:d','*S-1-1-0']);}
-    await api.observe({session_id:id,hook_event_name:'UserPromptSubmit',prompt:preview.confirmation},
+    assert.equal(preview.confirmation,undefined);
+    const prior=status().daily.policyRevision;
+    await api.observe({session_id:id,hook_event_name:'UserPromptSubmit',
+      prompt:'Fuel Guard '+preview.action+' '+scope+' '+value+' '+Date.now()+'-'+preview.binding},
       {dir:target,active,read,deliver:async()=>{}});
-    assert.equal(status().daily.status,value==='withdraw'?'active':'waived');
-    assert.equal(status().daily.policyRevision,preview.revision);
+    assert.equal(status().daily.policyRevision,prior);
+    assert.equal(status().daily.status,'active');
+    run(process.execPath,[remote,'request-'+kind,'--profile',scope,value,'--user-authorized'],
+      {extra:{PLUGIN_DATA:undefined},fail:true});
   }
-  call('override',day,'thread','18','--user-authorized');
-  assert.equal(status().daily.left,17);
-  call('override',day,'thread','revoke','--user-authorized');
+  run(process.execPath,[remote,'override','--profile',day,'thread','18','--user-authorized'],
+    {extra:{PLUGIN_DATA:undefined},fail:true});
   assert.equal(JSON.parse(call('doctor','--read-only')).settings.creditStep,5);
   assert.equal(status().daily.left,14);
   call('arm-test');
@@ -390,7 +385,7 @@ for(const variant of ['windows-x64','universal'])test(variant+' private picker k
     }});
 });
 
-for(const prior of ['0.9.0','0.9.1'])test('Windows picker to universal and rollback from '+prior,async()=>{
+for(const prior of ['0.9.0','0.9.1','0.9.2'])test('Windows picker to universal and rollback from '+prior,async()=>{
   const profile=join('universal upgrade '+prior,'.codex'),name='fuel-guard-preview';
   const cache=path.join(profile,'plugins/cache/created-by-me-remote',name);
   const dir=path.join(profile,'plugins/data',name+'-created-by-me-remote');
@@ -405,7 +400,7 @@ for(const prior of ['0.9.0','0.9.1'])test('Windows picker to universal and rollb
     const call=(cmd,...args)=>JSON.parse(run(process.execPath,[file,cmd,'--profile',...args],{extra}));
     return {file,root,call,status:()=>call('status','--read-only')};
   };
-  const old=install(prior,''),reset=Math.floor(Date.now()/1000)+86400;
+  const old=install(prior,prior==='0.9.2'?'-universal':''),reset=Math.floor(Date.now()/1000)+86400;
   const seed=async(entry,used,at)=>{
     const {observe}=await import(pathToFileURL(entry));
     const reading=fixtureReading(reset);

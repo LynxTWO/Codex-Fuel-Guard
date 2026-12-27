@@ -20,11 +20,16 @@ Follow [design](design.md) and [target promotion](specs/target-promotion/spec.md
 - [x] 2.5 Integrate the universal picker, reject relative launcher roots, bind hook diagnostics to the installed command and source, and exercise Windows rollback from the universal build to both previous pickers.
 - [ ] 2.6 Collect independent Desktop results for the universal digest separately for each target.
 
-## 3. 0.9.3 — Same-account reconciliation
+## 3. 0.9.3 — Local approvals and same-account reconciliation
 
-- [ ] 3.1 Define a bounded transfer format and compatibility rules. Test prior records, incompatible identity, zone, clock, policy, reset chain and malformed input.
-- [ ] 3.2 Implement private preview and explicit save with transactional revalidation. Verify no automatic transfer, raw record in logs or transfer of grants.
-- [ ] 3.3 Replay two- and three-device overlap, disjoint resets, offline gaps, stale previews, duplicate submissions, lost responses and restart. Check convergence or explicit refusal with no refund.
+- [x] 3.5 Investigate the failed 0.9.0 confirmation and document observed evidence versus reproducible failure paths.
+- [x] 3.6 Carry verified local waivers across days with exact expiry, withdrawal, scope, recovery, metering and identity tests.
+- [ ] 3.7 Replace temporary permission tokens with explicit desktop approval. Reject fake hook input, flags, stale decisions and cancellation. Update packaged guidance and qualify the universal build.
+- [ ] 3.8 Independently verify native desktop approval, decline and timeout on each supported OS.
+
+- [x] 3.1 Define a bounded transfer format and compatibility rules. Test prior records, incompatible identity, zone, clock, policy, reset chain and malformed input.
+- [x] 3.2 Implement private preview and explicit save with transactional revalidation. Verify no automatic transfer, raw record in logs or transfer of grants.
+- [x] 3.3 Replay two- and three-device overlap, disjoint resets, offline gaps, stale previews, duplicate submissions, lost responses and restart. Check convergence or explicit refusal with no refund.
 - [ ] 3.4 Update handoff guide, verify cancellation and recovery instructions and rerun handoff, mutation and full qualification suites.
 
 ## 4. 0.9.4 — Predictive warnings

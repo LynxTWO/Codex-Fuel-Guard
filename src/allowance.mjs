@@ -76,7 +76,12 @@ export function track(record,state,now,work){
   if(!usable(state,now)||d?.date>date)return;
   if(!d||d.date!==date){
     if(!work)return;
-    record.day={date,timeZone,...(d?.unverified&&d.settings?.dailyLimit===null&&!d.confirmedOff?{unverified:true}:{}),...(d?.settings?{settings:d.settings}:{}),account:state.account,baseline:w.remaining,reset:w.resetsAt,
+    // Carry permission separately from usage. Do not bring forward daily
+    // grants, baselines, recipient receipts or portable accounting records.
+    const continuing=d&&!d.unverified&&!d.accountConflict&&d.timeZone===timeZone&&
+      record.accountObserved&&d.account&&state.account===d.account&&Array.isArray(d.waivers)
+      ?d.waivers.filter(w=>validWaiver(w,d,now)):[];
+    record.day={date,timeZone,...(continuing.length?{waivers:continuing,policyRevision:d.policyRevision}:{}),...(d?.unverified&&d.settings?.dailyLimit===null&&!d.confirmedOff?{unverified:true}:{}),...(d?.settings?{settings:d.settings}:{}),account:state.account,baseline:w.remaining,reset:w.resetsAt,
       start:w.remaining,low:w.remaining,carry:0,seen:w.seenAt,overrides:[],notified:{},
       openedAt:w.seenAt,closed:[],identityGap:!record.accountObserved||!record.bucketObserved};
     return;
@@ -115,13 +120,18 @@ export function track(record,state,now,work){
 export const weeklyFloor=(low,used,limit)=>Math.max(0,Math.min(100,low+used-limit));
 
 // A waiver suspends daily pacing only. The numeric budget and usage remain visible.
+function validWaiver(w,d,now){
+  return w&&validSessionId(w.issuer)&&['shared','thread'].includes(w.scope)&&
+    Number.isSafeInteger(w.at)&&Number.isSafeInteger(w.until)&&w.at<=now&&now<w.until&&
+    w.at>=0&&w.until<=253402300799999&&
+    (w.multiDay===true?localDay(w.at,d.timeZone)<=d.date:
+      localDay(w.at,d.timeZone)===d.date&&localDay(w.until-1,d.timeZone)===d.date);
+}
+
 function applicableWaivers(record,state,now,id){
   const d=record.day;
   if(!record.accountObserved||!d.account||d.account!==state.account||!Array.isArray(d.waivers))return [];
-  return d.waivers.filter(w=>w&&validSessionId(w.issuer)&&
-    (w.scope==='shared'||(w.scope==='thread'&&w.issuer===id))&&
-    Number.isSafeInteger(w.at)&&Number.isSafeInteger(w.until)&&w.at<=now&&now<w.until&&
-    localDay(w.at,d.timeZone)===d.date&&localDay(w.until-1,d.timeZone)===d.date);
+  return d.waivers.filter(w=>validWaiver(w,d,now)&&(w.scope==='shared'||w.issuer===id));
 }
 
 export function waiverChange(record,issuer,body,now,commit=false){
@@ -137,12 +147,13 @@ export function waiverChange(record,issuer,body,now,commit=false){
   if(!!previous!==withdraw)throw Error(previous?'Withdraw the existing waiver first':'No active waiver in this scope');
   const until=withdraw?previous.until:Date.parse(value);
   if(!withdraw&&(!Number.isSafeInteger(until)||new Date(until).toISOString()!==value.replace('Z','.000Z')||
-     until<=now||localDay(until-1,d.timeZone)!==d.date))
-    throw Error('Use a future UTC expiry through the current local day only');
+     until<=now))
+    throw Error('Use an explicit future UTC expiry');
   const revision=(d.policyRevision??0)+1;
   if(commit){
     const keep=(d.waivers??[]).filter(w=>w.until>now&&w!==previous);
-    if(!withdraw)keep.push({scope,issuer,at:now,until});
+    if(!withdraw)keep.push({scope,issuer,at:now,until,
+      ...(localDay(until-1,d.timeZone)!==d.date?{multiDay:true}:{})});
     d.waivers=keep;
     d.policyRevision=revision;
   }

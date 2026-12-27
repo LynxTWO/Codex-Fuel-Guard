@@ -33,3 +33,18 @@ Setup SHALL identify the active source, prerequisites, storage access, recorded 
 #### Scenario: Cancelled configuration
 - **WHEN** a user declines a settings preview
 - **THEN** no policy or ledger changes occur
+
+### Requirement: User control of temporary spending
+A temporary change MUST require an independent user decision without pasting a confirmation. The plugin MUST deny missing or stale approval and SHALL continue usage accounting through a waiver.
+
+#### Scenario: Agent proposes a change
+- **WHEN** a worker, script or prompt supplies an approval string or command flag
+- **THEN** it cannot authorize a temporary grant, waiver or revocation
+
+#### Scenario: User approves multiple days
+- **WHEN** the same verified account begins work on another local day before the approved expiry
+- **THEN** preserve scope, issuer and absolute expiry, start the new day's normal metering and retain quota warnings
+
+#### Scenario: Withdrawal or expiry
+- **WHEN** the issuer withdraws with approval or the expiry instant arrives
+- **THEN** resume ordinary pacing with all usage retained and respect any other applicable grants

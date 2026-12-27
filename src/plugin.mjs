@@ -24,7 +24,7 @@ try{
   console.error(message);
   process.exit(1);
 }
-import {applyPolicy,preview,confirmPolicy} from './confirmation.mjs';
+import {applyPolicy,preview,confirmPolicy,commitDecision} from './confirmation.mjs';
 import {readSnapshot} from './snapshot.mjs';
 import {checkpointDay,restoreDay} from './recovery.mjs';
 import {nextAction,shareReport,summary,inspectHooks,storageReason,installation,otherCopies} from './diagnostics.mjs';
@@ -341,9 +341,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const t=now();
     const expired=Object.values(guard.state.windows).some(w=>w.available&&w.resetsAt&&
       record.at<w.resetsAt*1000&&t>=w.resetsAt*1000);
-    const authority=event.hook_event_name==='UserPromptSubmit'&&typeof event.prompt==='string'&&
-      /^Fuel Guard (grant|revoke|waive|withdraw) /.test(event.prompt);
-    const cached=!authority&&!expired&&!!record.at&&t>=record.at&&t-record.at<15000&&
+    const cached=!expired&&!!record.at&&t>=record.at&&t-record.at<15000&&
       localDay(t)===localDay(record.at)&&!!record.plan;
     if(!cached){
       const timing=startTiming(dir,t)??{};
@@ -451,6 +449,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     if(deliver&&active&&name==='UserPromptSubmit'&&!path.relative(active.data,dir)){
       record.state=state;
       const applied=confirmPolicy(record,active,event,now(),trace);
+      if(applied==='retired')advice.push('[FUEL GUARD] Temporary permissions require Fuel Override desktop approval. No permission changed.');
       if(applied==='armed')advice.push('[FUEL GUARD] Test armed for the next main-chat tool result.');
       if(applied===true)advice.push('[FUEL GUARD] Policy confirmation accepted. Verify saved values with status --profile --read-only.');
       if(applied===false)advice.push('[FUEL GUARD] Confirmation rejected. Check fresh status and generate a new preview.');
@@ -478,7 +477,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     // A cache hit is not a second timeout. Do not clear an earlier outage
     // until a genuine successful reading. Missing coverage fails visibly.
     const quietTimeout=record.failed&&record.timeoutStreak===1&&
-      record.readerError==='quota-timeout'&&!authority&&covered(record,state,now())&&!storageDown;
+      record.readerError==='quota-timeout'&&covered(record,state,now())&&!storageDown;
     if(deliver&&!quietTimeout){
       const issue=monitoring(record,state,now(),name);
       if(!issue&&daily(record,state,now()).status==='unconfigured'&&!session.policyNotice){
@@ -581,7 +580,23 @@ function writeDay(dir,update){
 }
 
 export function changeAllowance(dir,options,now=Date.now()){
+  // Legacy source fixtures seed grants without an installed profile.
+  if(metricsVersion!=='development'&&!['configure','reconcile'].includes(options.operation))
+    throw Error('Temporary permissions require desktop approval.');
   return writeDay(dir,record=>applyPolicy(record,options,now));
+}
+
+// A dialog can be slow. Never hold the writer lock while waiting for it.
+export async function requestPolicy(active,id,kind,body,now=Date.now){
+  const {askDesktop,approvalText}=await import('./approval.mjs');
+  const at=now();
+  if(!['waiver','override','limit'].includes(kind))throw Error('Unsupported policy request');
+  const report=doctor(active.data,at,id,{proposal:{active,kind,body}});
+  const p=report.preview;
+  if(!p||report.recovery!=='backed-up')
+    throw Error(report.previewError??'Check active profile, fresh readings and recovery first.');
+  if(!askDesktop(approvalText(active,id,p)))throw Error('Cancelled or desktop unavailable. No approval.');
+  return writeDay(active.data,record=>commitDecision(record,active,id,kind,body,at,now(),p));
 }
 
 export async function deviceHandoff(active,command,code,confirmation,{read=snapshot,now=Date.now}={}){
@@ -771,6 +786,16 @@ if(isMain(process.argv[1])){
     }
   }else if(['handoff-export','handoff-preview','handoff-apply'].includes(command)){
     await transferCommand(byProfile?active:null,command,process.argv.slice(4));
+  }else if(['request-waiver','request-override','request-limit'].includes(command)){
+    if(!byProfile||!active||process.argv.length!==(command==='request-limit'?5:6))
+      throw Error('Use the installed --profile command with only the requested values.');
+    try{
+      const saved=await requestPolicy(active,process.env.CODEX_THREAD_ID,command.slice(8),process.argv.slice(4).join(' '));
+      console.log(JSON.stringify(saved));
+    }catch(e){
+      console.error(e.code?'Cannot verify or save local decision. Check status before retrying.':e.message);
+      process.exitCode=1;
+    }
   }else if(['preview','preview-override','preview-waiver','preview-test'].includes(command)){
     if(!active||!byProfile){
       console.error('Use preview --profile with the installed plugin.');
@@ -804,11 +829,7 @@ if(isMain(process.argv[1])){
       operation:'reconcile',low,authorized:true,scope:'shared',baseline:Number(baseline),
       used:Number(used),reset:Number(reset)}),null,2));
   }else if(process.argv[2]==='override'){
-    const [dir,date,scope,value,flag,...extra]=process.argv.slice(3);
-    if(extra.length||flag!=='--user-authorized'||!/(?:^revoke$|^(?:floor=)?\d+$)/.test(value))throw Error('Explicit --user-authorized required');
-    const options={issuer:process.env.CODEX_THREAD_ID,date,scope,authorized:true,
-      ...(value==='revoke'?{revoke:true}:/^floor=\d+$/.test(value)?{floor:Number(value.slice(6))}:{limit:Number(value)})};
-    console.log(JSON.stringify(changeAllowance(dir,options),null,2));
+    throw Error('Use request-override --profile with desktop approval.');
   }else if(process.argv[2]==='arm-test'){
     armTest(process.argv[3],process.env.CODEX_THREAD_ID);
   }else if(['doctor','status','setup','report'].includes(command)){
@@ -839,7 +860,7 @@ if(isMain(process.argv[1])){
     if(command!=='report')result.nextAction=nextAction(result);
     console.log(JSON.stringify(command==='report'?shareReport(result):result,null,2));
   }else if(process.argv[2]&&process.argv[2]!=='--advisories'){
-    throw Error('Unknown command. Use setup, status, doctor, report, preview, preview-override, preview-waiver, preview-test, configure, reconcile, override or arm-test.');
+    throw Error('Unknown command. Use setup, status, doctor, report, preview, preview-override, preview-waiver, preview-test, configure, reconcile, request-override, request-limit, request-waiver or arm-test.');
   }else{
     const start=performance.now();
     const dir=process.env.PLUGIN_DATA;
