@@ -54,7 +54,7 @@ Two disposable app-server starts per host listed four skills and three untrusted
 - [x] 4.1 Add opt-in local runway estimates. Test sample sufficiency, units, binding constraint, credit-only cases and reset horizon.
 - [x] 4.2 Test invalidation on flat or stale readings, imports, reset, refill, account changes and scoped override expiry. Verify unknown instead of invented precision.
 - [x] 4.3 Test optional alerts, coalescing, hysteresis, restart and quiet monitoring. Verify zero additional quota reads or model calls.
-- [ ] 4.4 Document limitations, backtest held-out histories and report error, false alerts and lead time. Keep alerts off by default and rerun qualification.
+- [x] 4.4 Document limitations, backtest held-out histories and report error, false alerts and lead time. Keep alerts off by default and rerun qualification.
 
 ## 5. 0.9.5 — Worker observation
 
