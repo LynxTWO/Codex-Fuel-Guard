@@ -28,6 +28,7 @@ import {applyPolicy,preview,confirmPolicy,commitDecision} from './confirmation.m
 import {readSnapshot} from './snapshot.mjs';
 import {checkpointDay,restoreDay} from './recovery.mjs';
 import {nextAction,shareReport,summary,inspectHooks,storageReason,installation,otherCopies} from './diagnostics.mjs';
+import {recordReading,project,forecastNotice} from './forecast.mjs';
 import {settings,parseChanges} from './settings.mjs';
 import {Guard,hookIdentity,explicitCodexBucket,monitored} from './core.mjs';
 import {AppServer} from './protocol.mjs';
@@ -370,6 +371,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       }catch(e){
         const anchor=guard.state.windows['codex:10080'];
         if(anchor)delete anchor.refill;
+        delete record.runway;
         record.failed=true;
         record.readerError=e.code==='CODEX_NOT_FOUND'?'codex-not-found':
           ['quota-timeout','clock-regression'].includes(e.message)?e.message:'quota-read';
@@ -420,6 +422,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         record.day.unverified=true;
       }
 
+      if(!cached)recordReading(record,state);
       // Make the reading durable before any output, including a cached
       // SessionStart sample that becomes today's first work baseline.
       // Keep receipts, confirmation edits and delivery history in phase two.
@@ -469,6 +472,17 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         const window=monitored(state.windows[key]);
         thresholds.push({key,threshold,...(window?{belowBy:Math.max(0,threshold-window.remaining)}:{})});
         record.history.push({recipient,at:now(),event:name,key,threshold,text,plan:record.plan.type});
+      }
+      if(deliver&&record.day?.forecastMode==='alerts'&&record.runway){
+        const view=project(record,state,now(),id);
+        const notice=forecastNotice(view,session.forecastReceipts??={},record.runway,state.lastSample);
+        if(notice){
+          const {key,threshold,text}=notice;
+          if(pending.length||budgetNotice)advice[advice.length-1]+=' '+text;
+          else advice.push('[FUEL GUARD] '+text+' Consider a checkpoint. Existing authorizations apply.');
+          thresholds.push({key,threshold});
+          record.history.push({recipient,at:now(),event:name,key,threshold,text,plan:record.plan.type});
+        }
       }
       record.history=record.history.slice(-64);
       guard.acknowledge(id,pending,!deliver);
@@ -732,6 +746,7 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
     result.deliveryTest={...(test?.scenario==='gap'?{scenario:'gap'}:{}),output:!test?'none':test.output??(now<test.at||now-test.at>=300000?'expired':'armed'),
       receipt:'unverified'};
     const allowance=daily(record,state,now,id);
+    if(record.day?.forecastMode)result.forecast=project(record,state,now,id,allowance);
     const weeklyReset=state.windows['codex:10080'];
     if(!failed&&weeklyReset?.resetBlock)allowance.resetCheck=weeklyReset.resetBlock;
     else if(!failed&&weeklyReset?.refill)allowance.resetCheck='awaiting-confirmation';

@@ -45,5 +45,8 @@
   "wal-recovery": "WAL recovery retries extended BUSY",
   "reset-consent": "provisional total needs desktop approval",
   "sparse-reset": "provisional weekly warnings survive",
+  "forecast-recipient": "forecast alert coalesces",
+  "forecast-policy": "forecast daily policy respects",
+  "forecast-continuity": "forecast continuity rejects",
   "writer-spin": "a held WAL writer must time out without spinning"
 }

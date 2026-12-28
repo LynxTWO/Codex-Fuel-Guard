@@ -21,16 +21,17 @@ When the user opens setup or asks to review settings, show one compact table in 
 | 2. Weekly warnings | settings.weeklyThresholds if present, otherwise linked to row 1 | Link to row 1 or enter separate percentages |
 | 3. Daily allowance | settings.dailyLimit and daily.status, with daily.timeZone | 1–100 weekly percentage points per local day or off |
 | 4. Credit alerts | settings.creditStep | Every 25 credits by default or a custom positive integer up to 1,000,000 |
+| 5. Shared estimates | settings.forecast, absent means off | off (default), status (read-only estimates) or alerts (also warn when the full estimate is within ten minutes) |
 
 If five-hour coverage is not applicable, label row 1 as the base list. Only weekly warnings fire on a weekly-only plan. Explain that linked lists change together. When changing only five-hour warnings on a linked profile, pin the old weekly list in the same update. These are advisory preferences. They do not alter the provider's allowance. Never infer a spending grant or reset a verified baseline.
 
-A device handoff is a separate private terminal operation. Never ask for an FG1 record in chat or treat it as a settings or ledger confirmation. Refer to PRIVATE-HANDOFF.md in the 0.9.3 tester kit.
+A device handoff is a separate private terminal operation. Never ask for an FG1 record in chat or treat it as a settings or ledger confirmation. Refer to PRIVATE-HANDOFF.md in the current tester kit.
 
 ## Save changes
 
 Preview changed rows with old and new values and ask for confirmation before saving menu edits. Cancel, keep, or simply viewing settings must never write. For a direct explicit request change only the requested settings. Require the actual CODEX_THREAD_ID, a fresh weekly reading, a current work date and explicit authorization. Recheck before saving. If the date or affected values changed, refresh the preview and ask again.
 
-Generate a read-only preview with `& $node $entry preview --profile 'KEY=VALUE'` using one argument per edit. Quote comma lists in PowerShell. Only use validated integers. Supported keys are thresholds, weeklyThresholds, creditStep and dailyLimit. Percentage lists contain 1–10 distinct integers from 1 to 99. Use weeklyThresholds=inherit to link and dailyLimit=off to disable. Never revoke an active extension automatically. Re-read status, verify each change and report any failure.
+Generate a read-only preview with `& $node $entry preview --profile 'KEY=VALUE'` using one argument per edit. Quote comma lists in PowerShell. Use validated integers for numeric settings. Supported keys are thresholds, weeklyThresholds, creditStep, dailyLimit and forecast. Only enable forecast=status or forecast=alerts at the user’s explicit request. Use forecast=off to stop collecting samples. Percentage lists contain 1–10 distinct integers from 1 to 99. Use weeklyThresholds=inherit to link and dailyLimit=off to disable. Never revoke an active extension automatically. Re-read status, verify each change and report any failure.
 
 If the first day is unverified, request independent current-day evidence before using `& $node $entry preview --profile reconcile baseline=N used=N reset=N low=N` as a separate preview. Use Unix reset seconds and the minimum for that weekly period. Never invent earlier spending. Otherwise wait for the next verified local day. Re-read status and report the resulting policy and any uncertainty.
 

@@ -1,6 +1,6 @@
 // Decimal strings stay exact across arbitrary fractional credit boundaries.
 export const creditStep = 25;
-function decimal(value) {
+export function decimal(value) {
   if (typeof value !== "string" || value.length > 80 || !/^\d+(?:\.\d+)?$/.test(value)) return null;
   const [whole,fraction=""] = value.split(".");
   return {units:BigInt(whole+fraction),scale:10n**BigInt(fraction.length)};

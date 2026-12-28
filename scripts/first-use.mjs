@@ -385,7 +385,7 @@ for(const variant of ['windows-x64','universal'])test(variant+' private picker k
     }});
 });
 
-for(const prior of ['0.9.0','0.9.1','0.9.2'])test('Windows picker to universal and rollback from '+prior,async()=>{
+for(const prior of ['0.9.0','0.9.1','0.9.2','0.9.3'])test('Windows picker to universal and rollback from '+prior,async()=>{
   const profile=join('universal upgrade '+prior,'.codex'),name='fuel-guard-preview';
   const cache=path.join(profile,'plugins/cache/created-by-me-remote',name);
   const dir=path.join(profile,'plugins/data',name+'-created-by-me-remote');
@@ -400,7 +400,7 @@ for(const prior of ['0.9.0','0.9.1','0.9.2'])test('Windows picker to universal a
     const call=(cmd,...args)=>JSON.parse(run(process.execPath,[file,cmd,'--profile',...args],{extra}));
     return {file,root,call,status:()=>call('status','--read-only')};
   };
-  const old=install(prior,prior==='0.9.2'?'-universal':''),reset=Math.floor(Date.now()/1000)+86400;
+  const old=install(prior,['0.9.2','0.9.3'].includes(prior)?'-universal':''),reset=Math.floor(Date.now()/1000)+86400;
   const seed=async(entry,used,at)=>{
     const {observe}=await import(pathToFileURL(entry));
     const reading=fixtureReading(reset);
@@ -412,17 +412,22 @@ for(const prior of ['0.9.0','0.9.1','0.9.2'])test('Windows picker to universal a
   await seed(old.file,30,Date.now()-20000);
   const date=old.status().daily.date;
   old.call('configure',date,'--user-authorized','creditStep=5','dailyLimit=12');
-  old.call('override',date,'shared','18','--user-authorized');
+  // 0.9.3 removed flag-based spending approvals. Never open a real dialog.
+  const grant=prior==='0.9.3'?null:18;
+  if(grant)old.call('override',date,'shared','18','--user-authorized');
   const before=old.status();
-  assert.equal(before.daily.sharedGrant,18);
+  assert.equal(before.daily.sharedGrant,grant);
   const current=install(version,'-universal');
   assert.deepEqual(current.status().settings,before.settings);
   assert.deepEqual(current.status().daily,before.daily);
+  current.call('configure',date,'--user-authorized','forecast=status');
+  assert.equal(current.status().settings.forecast,'status');
   await seed(current.file,33,Date.now());
   const after=current.status();
   assert.equal(after.daily.used,3);
-  assert.equal(after.daily.left,15);
-  assert.equal(after.daily.sharedGrant,18);
+  assert.equal(after.daily.left,(grant??12)-3);
+  assert.equal(after.daily.sharedGrant,grant);
+  assert.equal(after.forecast.binding,null);
   assert.equal(after.recovery,'backed-up');
   // Make the candidate unavailable, then reopen the same current ledger.
   fs.renameSync(current.root,join('removed candidate '+prior));

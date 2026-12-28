@@ -5,6 +5,9 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const cases=[
+  ['forecast','span<120000','span<110000','forecast','shared forecasts are opt-in'],
+  ['forecast','high>10','high>11','forecast','forecast latch requires'],
+  ['forecast','o.issuer===id','true','forecast-hook','forecast daily policy respects'],
   ['confirmation','total<current.used','false','early-reset','provisional total needs desktop approval'],
   ['allowance','if(d.provisional)return','if(false)return','early-reset','early weekly refill persists'],
   ['plugin','record.timeoutStreak===1','record.timeoutStreak===2','reliability','isolated timeout stays quiet'],

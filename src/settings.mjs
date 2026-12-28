@@ -6,8 +6,10 @@ export const firstInstall={...legacy,dailyLimit:null};
 
 function validate(input){
   if(!input||typeof input!=='object'||Array.isArray(input)||
-    Object.keys(input).some(k=>k!=='weeklyThresholds'&&!Object.hasOwn(legacy,k)))throw Error('Unknown setting');
+    Object.keys(input).some(k=>k!=='weeklyThresholds'&&k!=='forecast'&&!Object.hasOwn(legacy,k)))throw Error('Unknown setting');
   const {thresholds,weeklyThresholds,creditStep,dailyLimit}=input;
+  const mode=Object.hasOwn(input,'forecast')?input.forecast:'off';
+  if(!['off','status','alerts'].includes(mode))throw Error('Use forecast=off, status or alerts');
   const lists=[thresholds];
   if(Object.hasOwn(input,'weeklyThresholds')&&weeklyThresholds!==null)lists.push(weeklyThresholds);
   for(const list of lists){
@@ -20,6 +22,7 @@ function validate(input){
   if(dailyLimit!==null&&(!Number.isInteger(dailyLimit)||dailyLimit<1||dailyLimit>100))
     throw Error('Use a daily limit of 1–100 or off');
   return {thresholds:[...thresholds].sort((a,b)=>b-a),creditStep,dailyLimit,
+    ...(mode!=='off'?{forecast:mode}:{}),
     ...(weeklyThresholds?{weeklyThresholds:[...weeklyThresholds].sort((a,b)=>b-a)}:{})};
 }
 
@@ -27,7 +30,9 @@ function validate(input){
 // New settings travel with the day in both SQLite and its recovery copy.
 export function settings(day){
   if(!day)return validate(firstInstall);
-  return validate(Object.hasOwn(day,'settings')?day.settings:legacy);
+  const result=validate(Object.hasOwn(day,'settings')?day.settings:legacy);
+  if(['status','alerts'].includes(day.forecastMode))result.forecast=day.forecastMode;
+  return result;
 }
 
 export function configure(record,{issuer,authorized,changes,date},currentDate){
@@ -59,13 +64,23 @@ export function configure(record,{issuer,authorized,changes,date},currentDate){
     delete record.at;
   }
   if(Object.hasOwn(changes,'dailyLimit'))day.confirmedOff=next.dailyLimit===null;
-  day.settings=next;
+  // Older builds reject unknown keys in day.settings on rollback.
+  const {forecast,...compatible}=next;
+  if(old.forecast!==forecast)delete record.runway;
+  else if(old.dailyLimit!==next.dailyLimit&&record.runway)delete record.runway.daily;
+  if(forecast)day.forecastMode=forecast;
+  else delete day.forecastMode;
+  day.settings=compatible;
   return next;
 }
 
 export function parseChanges(args){
   const changes={};
   for(const arg of args){
+    if(/^forecast=(off|status|alerts)$/.test(arg)&&!Object.hasOwn(changes,'forecast')){
+      changes.forecast=arg.slice('forecast='.length);
+      continue;
+    }
     const m=/^(thresholds|weeklyThresholds|creditStep|dailyLimit)=(off|inherit|[0-9]+(?:,[0-9]+)*)$/.exec(arg);
     if(!m||Object.hasOwn(changes,m[1]))throw Error('Expected distinct key=value settings');
     const [,name,value]=m;

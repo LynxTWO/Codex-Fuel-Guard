@@ -83,6 +83,7 @@ export function track(record,state,now,work){
     record.day={date,timeZone,...(continuing.length?{waivers:continuing,policyRevision:d.policyRevision}:{}),...(d?.unverified&&d.settings?.dailyLimit===null&&!d.confirmedOff?{unverified:true}:{}),...(d?.settings?{settings:d.settings}:{}),account:state.account,baseline:w.remaining,reset:w.resetsAt,
       start:w.remaining,low:w.remaining,carry:0,seen:w.seenAt,overrides:[],notified:{},
       openedAt:w.seenAt,closed:[],identityGap:!record.accountObserved||!record.bucketObserved};
+    if(d?.forecastMode)record.day.forecastMode=d.forecastMode;
     if(anchor.observation){
       record.day.provisional=true;
       record.day.pendingReset=w.resetsAt;
@@ -175,7 +176,17 @@ export function waiverChange(record,issuer,body,now,commit=false){
     const keep=(d.waivers??[]).filter(w=>w.until>now&&w!==previous);
     if(!withdraw)keep.push({scope,issuer,at:now,until,
       ...(localDay(until-1,d.timeZone)!==d.date?{multiDay:true}:{})});
+    // Retire only the affected recipient's samples when removing a
+    // waiver. Active and expired entries still present are read directly.
+    for(const prior of d.waivers??[]){
+      const series=record.runway?.daily;
+      if(!series||keep.includes(prior))continue;
+      const cuts=series.cuts??=[];
+      if(prior.scope==='shared'||cuts.length>=64)delete record.runway.daily;
+      else cuts.push({issuer:prior.issuer,at:Math.min(prior.until,now)});
+    }
     d.waivers=keep;
+    if(scope==='shared'&&record.runway)delete record.runway.daily;
     d.policyRevision=revision;
   }
   return {action:withdraw?'withdraw':'waive',scope,day:d.date,timeZone:d.timeZone,

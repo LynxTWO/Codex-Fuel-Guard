@@ -8,6 +8,16 @@ Weekly and five-hour warning levels are remaining percentages of their own windo
 
 An exhausted allowance retains its original weekly floor even if consumption continues. At a weekly reset, earlier spending remains in the daily total. Review the [private handoff guide](device-handoff.md) before comparing devices. Keep personal transfer records out of chat.
 
+## Shared estimates
+
+In 0.9.4 use Fuel Configure to choose `forecast=status` for local estimates or `forecast=alerts` to include advisory warnings. The default is `forecast=off`. Confirm the preview and verify the result with Fuel Status. An absent setting means off. Enabling this feature starts a new series from future hook reads. No extra account requests, monitoring turns or background processes are scheduled.
+
+The estimate compares the last interval with the full retained interval. It shows a whole-minute range until exhaustion at those rates, the sample age, the earliest lower bound and any unknown constraints. The comparison uses daily points under the recipient's policy, weekly and five-hour percentages, and finite directly reported credits separately. A credit-only estimate requires an existing configured profile. The forecast never converts balances into money or assigns shared usage to a task.
+
+At least three identified samples over two minutes and two decreases are required. The last interval must decline. Each gap and the age must be at most 90 seconds. Up to 64 readings per constraint are retained. Unknown includes stale or missing data, flat recent readings and ranges beyond reset or local midnight. A refill or account switch starts fresh evidence. Uncertain daily usage and waivers suppress the daily estimate. A device import or applicable grant change requires fresh daily evidence.
+
+Alerts require the whole binding range to be within ten minutes. An ordinary warning at the same boundary keeps its original instructions. Two separate estimates with at least 15 minutes at the lower end rearm a warning, as does a new verified window. Each chat or worker has its own receipts. Pauses can cause early warnings, abrupt acceleration can leave little notice, and a long tool-free interval can miss exhaustion entirely. Estimates never authorize spending or stop work.
+
 ## Daily waivers
 
 An explicit applicable user waiver already authorizes spending within its scope. Check the current time, expiry, withdrawal and independent task limits. Do not require a second confirmation to continue. Fuel Guard cannot read chat history or private ledgers for you. Its ordinary floor notice accounts for that uncertainty.
