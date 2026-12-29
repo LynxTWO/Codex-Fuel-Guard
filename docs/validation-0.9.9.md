@@ -40,7 +40,7 @@ The overload fixture deliberately stalls each final writer for 22 ms while it ho
 - The Node 24.24.0 rerun passed all 29 first-use checks including 0.9.8 upgrade and rollback. Installer tests use disposable storage. They cannot attest to the Desktop picker UI.
 - The separate native-choice matrix passed 700 cases in ten time zones and 16 SQLite checks. Codex CLI 0.180.0-alpha.5.1 completed the scripted loopback question and response. The empty-profile probe listed three untrusted hooks and four enabled skills in two projects. Read-only status and all three PowerShell echo launches passed. A warning about temporary PATH aliases did not prevent use of the absolute CLI path. No hosted turn or live trust change was involved.
 
-One 24.17.0 first-use run was blocked at 28/29. The Windows private-kit fixture took 22.5 s while other experiments were running. The disposable record showed a failed quota read 17.157 s after the accepted sample, beyond the 15 s cache. The CLI refused the next settings preview without fresh evidence. The universal private-kit case and 0.9.8 rollback passed in that same run. No timeout, freshness requirement or test assertion was relaxed.
+One 24.17.0 first-use run was blocked at 28/29. The Windows private-kit fixture took 22.5 s while other experiments were running. The disposable record showed a failed quota read 17.157 s after the accepted sample, beyond the 15 s cache. The CLI refused the next settings preview without fresh evidence. The universal private-kit case and 0.9.8 rollback passed in that same run. An isolated repeat of the failed case on Node 24.17.0 passed in 9.4 s with the same archive. This leaves a wall-clock dependency in the fixture when the host is busy. No timeout, freshness requirement or test assertion was relaxed.
 
 ### Extra Windows checks
 
@@ -68,6 +68,7 @@ Use the [qualification prerequisites](qualification.md), including the prior rol
 ```powershell
 node scripts/qualify.mjs --variant=universal --require=alpha
 npm run qualify -- --variant=universal --require=alpha
+node --test --test-concurrency=1 --test-name-pattern='windows-x64 private picker kit' scripts/first-use.mjs
 node scripts/test-native-choice-scenarios.mjs
 node scripts/probe-native-choice.mjs (Get-Command codex.exe).Source
 node scripts/probe-universal.mjs (Get-Command codex.exe).Source
