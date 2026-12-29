@@ -13,10 +13,10 @@ Follow [design](design.md) and [target promotion](specs/target-promotion/spec.md
 
 ## 2. 0.9.2 — Setup and upgrades
 
-- [ ] 2.1 Guide users through prerequisites, import versus installation, active source and trust. Test missing Node, CLI changes, unlisted hooks and duplicate sources without global instructions.
-- [ ] 2.2 Simplify profile-relative configuration. Verify preview, cancellation, consent, readback, denied storage and prompt counts in two disposable projects.
-- [ ] 2.3 Rehearse upgrades from 0.9.0 and 0.9.1, interrupted activation, rollback after usage and uninstall. Compare settings, grants, ledger, recovery and unrelated plugins.
-- [ ] 2.4 Update picker guides and run platform fixture and regression suites. Record simulated and actual Desktop observations separately.
+- [x] 2.1 Guide users through prerequisites, import versus installation, active source and trust. Test missing Node, CLI changes, unlisted hooks and duplicate sources without global instructions.
+- [x] 2.2 Simplify profile-relative configuration. Verify preview, cancellation, consent, readback, denied storage and prompt counts in two disposable projects.
+- [x] 2.3 Rehearse upgrades from 0.9.0 and 0.9.1, interrupted activation, rollback after usage and uninstall. Compare settings, grants, ledger, recovery and unrelated plugins.
+- [x] 2.4 Update picker guides and run platform fixture and regression suites. Record simulated and actual Desktop observations separately.
 - [x] 2.5 Integrate the universal picker, reject relative launcher roots, bind hook diagnostics to the installed command and source, and exercise Windows rollback from the universal build to both previous pickers.
 - [ ] 2.6 Collect independent Desktop results for the universal digest separately for each target.
 
@@ -33,6 +33,8 @@ Follow [design](design.md) and [target promotion](specs/target-promotion/spec.md
 | Ubuntu x64 | 24.21.0 | 0.179.0-alpha.5.1 | Pass |
 
 Two disposable app-server starts per host listed four skills and three untrusted hooks with the expected ID, commands and three-second timeout. Read-only status identified version and architecture. Synthetic echo checks rejected 9/9 relative roots and accepted 9/9 absolute roots with stdin, advisory flag and data path intact. No Desktop import, trust change, live warning, restart persistence, cross-device accounting or Linux ARM64 result. This evidence applies only to the specified digest.
+
+The 0.9.5 readiness run closes the outstanding setup fixture work. See [first use](../../../docs/first-use-review.md) and [the evidence and limits](../../../docs/release-readiness.md). Windows fixtures covered two projects and both picker variants. Simulated submission counts do not establish real OS prompt behavior. Native independent Desktop results remain open under 2.6 and 3.8.
 
 ## 3. 0.9.3 — Local approvals and same-account reconciliation
 
@@ -68,12 +70,16 @@ Two disposable app-server starts per host listed four skills and three untrusted
 
 - [ ] 6.1 Freeze clean source, verify applicable CI, package manifests, permissions, notices and checksums. Rebuild and compare each proposed artifact independently.
 - [ ] 6.2 Prepare target kits with rollback, privacy and independent review forms. Verify exact picker bytes and separate catalog eligibility.
-- [ ] 6.3 Assess Windows x64 against the checklist below and retain the signed-off decision or explicit blockers.
-- [ ] 6.4 Assess macOS arm64 separately, including executable permissions, quarantine and native launch. Record reviewed results or blockers.
-- [ ] 6.5 Assess Linux x64 separately, including GUI availability, launcher and mount permissions. Record reviewed results or blockers.
-- [ ] 6.6 Assess Linux arm64 independently of x64. Record reviewed native results or blockers.
-- [ ] 6.7 Rehearse withdrawal, selective requalification and rollback. Confirm shared failures block all affected targets and changed hashes lose prior approval.
+- [x] 6.3 Assess Windows x64 against the checklist below and retain the signed-off decision or explicit blockers.
+- [x] 6.4 Assess macOS arm64 separately, including executable permissions, quarantine and native launch. Record reviewed results or blockers.
+- [x] 6.5 Assess Linux x64 separately, including GUI availability, launcher and mount permissions. Record reviewed results or blockers.
+- [x] 6.6 Assess Linux arm64 independently of x64. Record reviewed native results or blockers.
+- [x] 6.7 Rehearse withdrawal, selective requalification and rollback. Confirm shared failures block all affected targets and changed hashes lose prior approval.
 - [ ] 6.8 Generate the public matrix, known issues and release notes. Test stable asset filtering and fail closed when no target qualifies. Obtain explicit maintainer sign-off for each stable artifact before recommending release.
+
+### Readiness checkpoint
+
+[Target assessment and rehearsal](../../../docs/release-readiness.md) records the blockers on each target. The local tooling rebuilds, checksums, generates private review supplements and withholds unsupported assets. The 0.9.5 rehearsal grants no stable credit. Recreate all kits from the exact frozen 1.0.0 candidate and verify CI, native evidence, issue review, fallback and maintainer approval before distribution.
 
 ### Native checklist for each proposed stable artifact
 

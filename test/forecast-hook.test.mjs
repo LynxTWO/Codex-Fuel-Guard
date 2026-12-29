@@ -234,4 +234,3 @@ test('status mode keeps a rapid burn silent and caps each local series at 64 rea
   assert.equal(f.reads(),69);
   assert.equal(f.inspect().runway.weekly.points.length,64);
 });
-
