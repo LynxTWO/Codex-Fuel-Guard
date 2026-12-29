@@ -91,7 +91,11 @@ The 0.9.5 readiness run closes the outstanding setup fixture work. See [first us
 - [x] 5C.2 Bind the full change to native and desktop review, surface displaced terms and update skill and ledger guidance.
 - [x] 5C.3 Exercise overlap, expiry, resets, restart, scope, concurrency and stale approvals offline.
 - [x] 5C.4 Qualify Windows and universal packages including rollback from 0.9.7 and record evidence and limitations.
-- [ ] 5C.5 Verify paired Desktop and phone behavior on an isolated 0.9.8 profile without touching live 0.9.7.
+- [ ] 5C.5 Verify paired Desktop and phone behavior on an isolated 0.9.8 profile. Keep the live profile untouched during this check. Follow the [field procedure](../../../docs/validation-0.9.8.md#open-field-check-5c5).
+
+**Live evidence, 2026-12-29 — passed on the upgraded Windows profile.** The user selected “Apply and stop at weekly reset” in the native confirmation for a shared 4% floor through 18:00 America/New_York (23:00 UTC). The hook reported success. Read-only Fuel Status matched the applied receipt to policy revision 3 and showed one shared floor with the correct expiry and stop policy. The previous midnight grant and overlapping waiver were both gone. Recorded usage was unchanged. A subsequent read confirmed the same policy.
+
+This verifies replacement and readback. It does not identify the answering device or establish paired operation, restart persistence or expiry at the deadline. Reset edge cases remain covered by simulation.
 
 ## 6. 1.0.0 — Selective stable release
 
