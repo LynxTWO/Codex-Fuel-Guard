@@ -30,3 +30,29 @@ Use a separately provisioned, disposable Codex Desktop profile with this exact p
 4. Record build, platform, observed field matches, whether a receipt and expected change were observed, and timing only. Do not collect raw prompts, identifiers, account information, quota values, hashes of private data or logs. Stop after an ambiguous result and check status before another proposal.
 
 An unsupported host can still use the desktop dialog on explicit request. An unanswered question never opens it. Persistent limit relaxation and provisional reconciliation require desktop review. See [settings](settings.md#using-a-phone) and [receipt troubleshooting](diagnostics.md#native-choices-since-097).
+
+## Windows x64 qualification
+
+The clean packaging and qualification candidate was `8e9da0db5f9617f7efa32c3ec34d74afdc757c6f`. Each of the three local runs passed 307 functional checks, including 83 required regressions, 24 stress tests, 389 quota simulations, 168 forecast histories, 160 handoff ledgers and 27 first-use tests. Two platform-specific Unix checks were skipped on Windows. Each run caught all 43 deliberate faults. The six-process native race covered duplicate submissions and conflicting shared changes in separate chats.
+
+All three 48-process bursts delivered once per recipient with no errors, quota timeouts or lock timeouts. The popup column is the slowest single launch among the timed synthetic dispatch and reply callbacks for that run. The three-second hook timeout was unchanged. These local measurements do not include the user's response time or guarantee field performance.
+
+| Artifact | Local gate | Burst p95 | Burst max | Popup max | SHA-256 |
+| --- | --- | --- | --- | --- | --- |
+| Universal picker | alpha | 2055 ms | 2092 ms | 492 ms | `757a1ab561a547eb6485eb5e7258a64d1d94b37cb067675364c4314826b55e4d` |
+| Windows catalog | beta | 1982 ms | 2141 ms | 449 ms | `5f4237039ead274cfd5cefe13b5e4555207e491c56c57c772dd3d3444b5543d9` |
+| Windows picker | beta | 2225 ms | 2288 ms | 726 ms | `66a05df5cb9b180d761cdbc977852075282e9e6b217e4aea7484a563e920615e` |
+
+The Windows run exercised read-only previews with restricted directory permissions, synthetic application and revocation in the packaged CLI, and one harmless verification through each picker launcher. It upgraded and rolled back disposable profiles from 0.9.0 through 0.9.6, preserving usage and settings. Two CLI listings in an empty profile showed three untrusted hooks and four enabled skills. Windows PowerShell echo checks passed without creating a ledger. The CLI warned about PATH aliases in the temporary profile. All six archives matched their adjacent checksums and independent rebuilds. Compared with 0.9.6, the only extra plugin file is `native-choice.mjs`. Hook commands, events and timeouts were identical. The versioned status label changed. Review any trust prompt on an eventual upgrade. No probe, test, private profile or credential is in the packages.
+
+Additional local exercises used synthetic data. The universal package's actual PowerShell launcher processed simulated hook input with the native fixture's exact message, options, call ID and answer. A second thread left the proposal pending. The synthetic requesting thread received one temporary grant with the requested floor and preserved usage. The exercise had no access to the live ledger. Replay produced no change. The follow-up adds a separate offline matrix and documentation only. Running `node scripts/test-native-choice-scenarios.mjs` covered 700 combinations across ten time zones plus 16 grant and waiver refresh boundaries. With fresh matching telemetry, an unchanged review remained usable at 299,999 ms and expired at 300,000 ms. These exercises do not replace the separate field check above.
+
+Reproduce the local gates from the clean packaging candidate using the historical archives in [qualification](qualification.md). Run serially and preserve each report before running the next command.
+
+```powershell
+node scripts/qualify.mjs --variant=universal --require=alpha
+node scripts/qualify.mjs --variant=catalog --target=windows-x64 --require=beta
+node scripts/qualify.mjs --variant=picker --target=windows-x64 --require=beta
+```
+
+Native macOS and Linux execution, mobile device identity and the full paired Desktop workflow remain unverified for this build. The current installation remains 0.9.5. No deployment, trust edit, push or publication was part of these tests.
