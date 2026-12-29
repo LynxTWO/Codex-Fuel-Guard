@@ -182,7 +182,7 @@ function notifyWriter(dir,stats,token){
 // contended, and watch the directory so SQLite can replace the WAL freely.
 // A notification is a retry hint, never evidence of lock ownership.
 function writerWake(dir){
-  let watcher,wake,enabled=process.platform==='win32';
+  let watcher,wake,sawWal=false,enabled=process.platform==='win32';
   function close(){
     watcher?.close();
     watcher=undefined;
@@ -190,7 +190,11 @@ function writerWake(dir){
   function listen(){
     try{
       const current=fs.watch(dir,{persistent:false},(_,name)=>{
-        if(name!=='writer-ready'||current!==watcher)return;
+        if(current!==watcher)return;
+        // An older writer or a settings command may have no release signal.
+        // Accept one WAL hint but keep listening for the actual handoff.
+        if(name==='shadow.sqlite-wal'&&!sawWal){sawWal=true;wake?.();return;}
+        if(name!=='writer-ready')return;
         close();
         wake?.();
       });
