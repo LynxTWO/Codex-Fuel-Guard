@@ -99,6 +99,13 @@ The 0.9.5 readiness run closes the outstanding setup fixture work. See [first us
 
 Keep 5C.5 open for the isolated paired-device procedure. The live phone approval covers one selection. It leaves choice visibility and cancellation on both surfaces, omitted-time replacement, sibling scope and restart persistence to verify. Actual expiry at the deadline remains unobserved. Reset edge cases remain covered by simulation.
 
+## 5D. 0.9.9 — Windows database contention
+
+- [ ] 5D.1 Add regression fixtures for a blocked reader, shared refresh, competing edits, owner death, late results and unchanged budgets.
+- [ ] 5D.2 Move provider I/O outside the accounting writer, fence refresh ownership and reduce contention while preserving durable receipts, accounting and policy validation.
+- [ ] 5D.3 Separate wait and deadline diagnostics, exercise slow storage and lost output, and gate repeated warnings and contention regressions in qualification.
+- [ ] 5D.4 Run the complete qualification battery on the candidate, compare against 0.9.8 and document measurements, limitations, packaging and rollback. Keep live 0.9.8 untouched.
+
 ## 6. 1.0.0 — Selective stable release
 
 - [ ] 6.1 Freeze clean source, verify applicable CI, package manifests, permissions, notices and checksums. Rebuild and compare each proposed artifact independently.

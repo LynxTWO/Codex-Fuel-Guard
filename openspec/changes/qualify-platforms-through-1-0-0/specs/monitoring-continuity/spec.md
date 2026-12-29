@@ -124,3 +124,22 @@ The guard SHALL continue reporting fresh identified weekly readings and threshol
 #### Scenario: User reconciles observed usage
 - **WHEN** the user approves a current same-account total in a local dialog
 - **THEN** reject refunds and changed evidence, resume tracking from the approved observation and keep the day out of portable transfers
+
+### Requirement: Bounded concurrent refresh
+
+A stale profile SHALL elect one bounded account reader without holding the accounting writer during provider I/O. Peer hooks MUST respect their own deadline, share fresh results and preserve independent recipient decisions. Hooks SHALL retain existing timeout, durability, trust and metering rules.
+
+#### Scenario: Concurrent observations and edits
+- **WHEN** a read is pending and independent policy, recovery or recipient changes commit
+- **THEN** other writers can progress, the owner revalidates the current state and a superseded response cannot replace newer evidence
+- **AND** no duplicate submission, approval or receipt is introduced
+
+#### Scenario: Abandoned owner
+- **WHEN** a reader dies, stalls or loses its reservation
+- **THEN** a later eligible hook can take over within a bounded interval and a displaced owner cannot publish, acknowledge or clear the replacement
+
+#### Scenario: Slow storage and observation deadlines
+- **WHEN** 48 hooks share a slow refresh with 5,000 retained sessions
+- **THEN** the existing burst gate requires one refresh and one warning per eligible recipient within the original deadlines
+- **AND** separate injected overload tests distinguish lock retries, reader wait, expired budget and delivery failure, preserve usage and verify deferred warnings on retry
+- **AND** CI diagnostics exclude payloads, profile paths, identities and balances and detailed local timings remain opt-in

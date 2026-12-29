@@ -87,6 +87,14 @@ Generate a read-only proposal for one temporary total, floor, waiver, revoke or 
 
 Verify display and hook timing separately from field-level and end-to-end verification. If a host omits a needed field, leave policy unchanged. Use synthetic accounts in local tests, report actual platform coverage separately, and keep live install and trust unchanged. Do not infer independent human origin from a successful round trip.
 
+### 0.9.9 — Bounded refresh ownership and Windows contention
+
+[Windows CI attempt 1](https://github.com/tuhs1985/Codex-Fuel-Guard/actions/runs/52551018485/attempts/1) reported 24 lock timeouts under 48 simultaneous hooks. Ten functional failures reached the second acquisition, which can also signal exhausted budget without a busy retry. The same revision passed on rerun. Neither run identifies the original source of the stalls.
+
+Reserve one refresh per local store in a short transaction. Release the accounting writer before launching the bounded provider read. Waiters must yield without holding the writer or consuming a stale cache entry. After the read, verify ownership and freshness under lock and rebuild from current storage, including recovery, policy and recipient state. Reject displaced results. Use a bounded recovery path after owner death and fence late completions. Preserve the observation timestamp and all clock, reset, local-day and configuration invalidations.
+
+Keep the 2,200 ms internal and 3,000 ms host limits, single-reader behavior, output rollback, durable accounting and existing approval semantics. Minimize serialized work during bursts. A stalled disk can outlast any fixed budget. Test recovery at the next eligible boundary under overload and never classify deferred output as on-time success. Measure writer wait, refresh wait, commit and deadline failures with allowlisted, bounded diagnostics. Preserve the existing opt-in for detailed local timing.
+
 ### 1.0.0 — Release only the qualified subset
 
 Freeze one reviewed source revision and immutable assets. Emit the support matrix in the release notes, kits and diagnostics. A stable release needs at least one approved stable target. Keep other artifacts on explicitly separate prereleases. Publish only on a separate user instruction. Revoke affected eligibility immediately when evidence is invalidated and retain a known-good rollback path.
