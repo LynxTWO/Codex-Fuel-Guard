@@ -5,6 +5,9 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const cases=[
+  ['confirmation',"approval:'desktop-only'","approval:'chat'",'sandbox','phone preview identifies'],
+  ['plugin',"if(!askDesktop(approvalText(active,id,p)))","if(false)",'sandbox','remote answers cannot substitute'],
+  ['confirmation',"return 'retired';","return false;",'sandbox','phone preview identifies'],
   ['plugin',"||direct.reason==='busy'","","concurrency","doctor retries one brief SQLite lock"],
   ['plugin','record.failed?record.at:guard.state.lastSample','record.at','concurrency','older cache with a late write marker'],
   ['plugin','!expired&&!recoveredClock','!expired','concurrency','same tick invalidation retries'],

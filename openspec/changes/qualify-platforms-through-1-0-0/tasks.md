@@ -69,10 +69,12 @@ The 0.9.5 readiness run closes the outstanding setup fixture work. See [first us
 ## 5A. 0.9.6 - Remote approval feasibility
 
 - [x] 5A.1 Compare the installed hook and app-server surfaces with the desktop authorization path. Record the evidence, trust assumptions, rejection decision and test limits in design.md.
-- [ ] 5A.2 Explain the desktop requirement before requesting a remote override. Document advance approval and existing remote desktop options. Keep requests separate from approvals and preserve all current denials.
+- [x] 5A.2 Explain the desktop requirement before requesting a remote override. Document advance approval and existing remote desktop options. Keep requests separate from approvals and preserve all current denials.
 - [ ] 5A.3 In disposable profiles compare physical phone and desktop requests with scripted input, worker and parent messages, pasted quotes, steering, synthetic hook input, automatic command reviews and form replies. Record only field availability and outcomes. Require zero unauthorized changes. Never use a live grant for testing.
-- [ ] 5A.4 Gate any remote implementation on documented host guarantees and native evidence. If unavailable, record unsupported per client and ship guidance only. Do not block unrelated platform releases on an unavailable optional route.
+- [x] 5A.4 Gate any remote implementation on documented host guarantees and native evidence. If unavailable, record unsupported per client and ship guidance only. Do not block unrelated platform releases on an unavailable optional route.
 - [ ] 5A.5 Before enabling any supported pair, prove one deliberate owner approval, wrong account or thread rejection, denial, cancellation, timeout, concurrent edits, duplicate responses, disconnect, restart, expiry, DST, reset and issuer-only withdrawal. Verify no extra turns, lost metering or trust changes. Simulations cannot qualify human origin.
+
+[0.9.6 evidence](../../../docs/validation-0.9.6.md) covers Windows native question transport and negative controls. The physical phone and desktop comparison in 5A.3 remains open. No client pair provides the required documented proof. 5A.5 stays closed to implementation until that prerequisite changes. Neither task blocks the guidance-only release.
 
 ## 6. 1.0.0 — Selective stable release
 

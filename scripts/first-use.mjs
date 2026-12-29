@@ -269,6 +269,12 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
   const target=path.join(home,'plugins','data','fuel-guard-preview-created-by-me-remote');
   ps('Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST',{extra:{ZIP:picker,DEST:folder}});
   assert.equal(hash(remote),hash(entry));
+  for(const name of ['override','configure']){
+    const instructions=fs.readFileSync(path.join(folder,'skills','fuel-'+name,'SKILL.md'),'utf8');
+    assert.match(instructions,/phone/i);
+    assert.match(instructions,/desktop dialog/i);
+    assert.ok(instructions.indexOf('phone')>=0&&instructions.indexOf('phone')<instructions.indexOf('request-'));
+  }
   // Simulate a picker exposing only one read-only skill.
   for(const visible of ['doctor','status']){
     const file=path.join(folder,'skills','fuel-'+visible,'SKILL.md');
@@ -340,9 +346,12 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
     try{preview=JSON.parse(call('preview-'+kind,scope,value));}
     finally{run(acl,[target,'/remove:d','*S-1-1-0']);}
     assert.equal(preview.confirmation,undefined);
+    assert.equal(preview.binding,undefined);
+    assert.equal(preview.approval,'desktop-only');
+    assert.match(preview.nextStep,/desktop.*phone reply cannot approve/);
     const prior=status().daily.policyRevision;
     await api.observe({session_id:id,hook_event_name:'UserPromptSubmit',
-      prompt:'Fuel Guard '+preview.action+' '+scope+' '+value+' '+Date.now()+'-'+preview.binding},
+      prompt:'Fuel Guard '+preview.action+' '+scope+' '+value+' '+Date.now()+'-'+'0'.repeat(24)},
       {dir:target,active,read,deliver:async()=>{}});
     assert.equal(status().daily.policyRevision,prior);
     assert.equal(status().daily.status,'active');
@@ -410,7 +419,8 @@ for(const variant of ['windows-x64','universal'])test(variant+' private picker k
   assert.equal(fs.existsSync(path.join(profile,'AGENTS.md')),false);
 });
 
-for(const prior of ['0.9.0','0.9.1','0.9.2','0.9.3','0.9.4'])test('Windows picker to universal and rollback from '+prior,async()=>{
+for(const patch of [0,1,2,3,4,5])test('Windows picker to universal and rollback from 0.9.'+patch,async()=>{
+  const prior='0.9.'+patch;
   const profile=join('universal upgrade '+prior,'.codex'),name='fuel-guard-preview';
   const cache=path.join(profile,'plugins/cache/created-by-me-remote',name);
   const dir=path.join(profile,'plugins/data',name+'-created-by-me-remote');
@@ -425,7 +435,7 @@ for(const prior of ['0.9.0','0.9.1','0.9.2','0.9.3','0.9.4'])test('Windows picke
     const call=(cmd,...args)=>JSON.parse(run(process.execPath,[file,cmd,'--profile',...args],{extra}));
     return {file,root,call,status:()=>call('status','--read-only')};
   };
-  const old=install(prior,['0.9.2','0.9.3','0.9.4'].includes(prior)?'-universal':''),reset=Math.floor(Date.now()/1000)+86400;
+  const old=install(prior,patch>=2?'-universal':''),reset=Math.floor(Date.now()/1000)+86400;
   const seed=async(entry,used,at)=>{
     const {observe}=await import(pathToFileURL(entry));
     const reading=fixtureReading(reset);
@@ -438,7 +448,7 @@ for(const prior of ['0.9.0','0.9.1','0.9.2','0.9.3','0.9.4'])test('Windows picke
   const date=old.status().daily.date;
   old.call('configure',date,'--user-authorized','creditStep=5','dailyLimit=12');
   // 0.9.3 removed flag-based spending approvals. Never open a real dialog.
-  const grant=['0.9.3','0.9.4'].includes(prior)?null:18;
+  const grant=patch>=3?null:18;
   if(grant)old.call('override',date,'shared','18','--user-authorized');
   const before=old.status();
   assert.equal(before.daily.sharedGrant,grant);
@@ -473,7 +483,7 @@ for(const prior of ['0.9.0','0.9.1','0.9.2','0.9.3','0.9.4'])test('Windows picke
   // Make the candidate unavailable, then reopen the same current ledger.
   fs.renameSync(current.root,join('removed candidate '+prior));
   assert.deepEqual(old.status().daily,after.daily);
-  assert.deepEqual(old.status().settings,prior==='0.9.4'?after.settings:before.settings);
+  assert.deepEqual(old.status().settings,patch>=4?after.settings:before.settings);
   assert.equal(old.status().recovery,'backed-up');
   assert.equal(fs.readFileSync(sentinel,'utf8'),'unrelated fixture');
 });

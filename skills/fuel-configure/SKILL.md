@@ -27,6 +27,12 @@ If five-hour coverage is not applicable, label row 1 as the base list. Only week
 
 A device handoff is a separate private terminal operation. Never ask for an FG1 record in chat or treat it as a settings or ledger confirmation. Refer to PRIVATE-HANDOFF.md in the current tester kit.
 
+## Changes that require the desktop
+
+Before raising an existing daily limit or turning it off, explain that the owner must review the Fuel Guard desktop dialog on the host. A phone reply, form or Codex approval cannot authorize this. If away, show the proposed difference only and stop. Do not queue or retry. If access is unclear, check that the owner can operate the desktop dialog first.
+
+Only on explicit request in the main chat with the owner ready at the desktop, use `& $node $entry request-limit --profile VALUE` separately with 1–100 or off. Never click or automate the dialog. Verify read-only status even after a missing reply. Never use a settings confirmation to relax a limit. For a provisional reset gap follow [Fuel Override](../fuel-override/SKILL.md). Keep the first-day procedure below separate.
+
 ## Save changes
 
 Preview changed rows with old and new values and ask for confirmation before saving menu edits. Cancel, keep, or simply viewing settings must never write. For a direct explicit request change only the requested settings. Require the actual CODEX_THREAD_ID, a fresh weekly reading, a current work date and explicit authorization. Recheck before saving. If the date or affected values changed, refresh the preview and ask again.

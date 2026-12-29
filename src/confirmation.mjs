@@ -63,7 +63,7 @@ function temporary(body,record,id,now){
     scopeFloor:revoke?null:weeklyFloor(d.low,result.used,entry.limit)};
 }
 
-// A freshness and routing check only. The trusted prompt carries user consent.
+// Freshness and routing only. Never evidence of human approval.
 function checksum(fields){
   return createHash('sha256').update(JSON.stringify(fields)).digest('hex').slice(0,24);
 }
@@ -136,7 +136,7 @@ export function preview(record,active,id,body,now,at=now,kind='save',testAt){
     if((kind!=='reconcile'&&details.action!=='withdraw'&&current.left===null)||!record.accountObserved||!d.account||record.state.account!==d.account)
       throw Error('Fresh verified daily usage and account required');
     // For detecting changes during a dialog only. No input accepts this binding as consent.
-    return {...details,day:d.date,timeZone:d.timeZone,used:current.used,limit:current.limit,
+    return {...details,approval:'desktop-only',day:d.date,timeZone:d.timeZone,used:current.used,limit:current.limit,
       binding:checksum([...context,d.date,d.timeZone,d.reset,d.account,d.policyRevision,settings(d),
         d.overrides,d.waivers,d.baseline,d.start,d.low,d.carry]),expiresAt};
   }

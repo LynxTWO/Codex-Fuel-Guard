@@ -20,14 +20,19 @@ test("real JSON-lines client against fake app-server; protocol rejects server ap
     ]);
     let response;
     r.send = (x) => (response = x);
-    r.receive(
-      JSON.stringify({
-        id: 999,
-        method: "item/commandExecution/requestApproval",
-      }),
-    );
-    assert.equal(response.error.code, -32601);
-    assert.equal(response.result, undefined);
+    for (const method of [
+      "item/commandExecution/requestApproval",
+      "item/permissions/requestApproval",
+      "item/fileChange/requestApproval",
+      "item/tool/requestUserInput",
+      "mcpServer/elicitation/request",
+      "attestation/generate",
+    ]) {
+      response = undefined;
+      r.receive(JSON.stringify({id: 999, method}));
+      assert.equal(response?.error?.code, -32601, method);
+      assert.equal(response.result, undefined);
+    }
   } finally {
     r.close();
   }

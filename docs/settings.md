@@ -1,6 +1,6 @@
 # Settings and migration
 
-In 0.9.3, temporary permissions and relaxing an existing daily limit require a local desktop decision. Old temporary confirmation lines and override flags cannot approve changes. Other settings, reconciliation and synthetic tests keep their exact main-chat save flow with one optional final LF or CRLF.
+Since 0.9.3, temporary permissions and relaxing an existing daily limit require a local desktop decision. Old temporary confirmation lines and override flags cannot approve changes. Other settings, first-day reconciliation and synthetic tests keep their exact main-chat save flow with one optional final LF or CRLF.
 
 Use the plugin's setup action where available or open Fuel Guard Settings (fuel-configure) in the skill picker. The guided menu runs in chat. It displays the current policy, lets you choose multiple edits and previews changes before saving. Using it involves a normal conversation. Background monitoring remains inference-free.
 
@@ -18,11 +18,17 @@ At least three identified samples over two minutes and two decreases are require
 
 Alerts require the whole binding range to be within ten minutes. An ordinary warning at the same boundary keeps its original instructions. Two separate estimates with at least 15 minutes at the lower end rearm a warning, as does a new verified window. Each chat or worker has its own receipts. Pauses can cause early warnings, abrupt acceleration can leave little notice, and a long tool-free interval can miss exhaustion entirely. Estimates never authorize spending or stop work.
 
+## Using a phone
+
+Ask for a **preview** from your phone. For example, “Preview a shared 20-point daily total. Don’t open the dialog.” The preview leaves the ledger unchanged. Codex chat, a multiple-choice reply, a permission prompt and a copied code cannot approve a spending change. The plugin cannot tell which device you are using. Tell the chat when you are away.
+
+The owner must review the original Fuel Guard dialog on the computer running Codex. This covers temporary changes and their removal, relaxing a daily limit and reconciling a provisional reset gap. Before leaving, you can approve a time-limited waiver there. If you already have trusted remote desktop access, you can operate that same dialog yourself. Otherwise wait until you are back. Nothing queues for later approval. If a request times out or the connection drops, check Fuel Status before considering another request. Monitoring continues at normal hook boundaries.
+
 ## Daily waivers
 
 An explicit applicable user waiver already authorizes spending within its scope. Check the current time, expiry, withdrawal and independent task limits. Do not require a second confirmation to continue. Fuel Guard cannot read chat history or private ledgers for you. Its ordinary floor notice accounts for that uncertainty.
 
-For a new waiver tell Fuel Override the scope and end date, for example “Waive daily pacing for all chats on this profile through July 4, 2027 at 4:30 PM local time.” Review the local date, time zone, UTC instant and issuing thread, then click Yes or Approve yourself. The helper proposes `request-waiver --profile shared YYYY-MM-DDTHH:mm:ssZ`. Use `thread` for this chat alone or `withdraw` in place of the time from the issuing chat. A waiver can span multiple days. It expires at that exact instant. Each new work day starts its own accounting. No waiver transfers to a different account, time zone or device. A previous version may ignore a multi-day waiver after rollback. Always verify status.
+For a new waiver tell Fuel Override the scope and end date, for example “Waive daily pacing for all chats on this profile through July 4, 2027 at 4:30 PM local time.” Review the local date, time zone, UTC instant and issuing thread, then click Yes or Approve yourself. Use `preview-waiver --profile shared YYYY-MM-DDTHH:mm:ssZ` for a read-only proposal. The helper proposes `request-waiver --profile shared YYYY-MM-DDTHH:mm:ssZ`. Use `thread` for this chat alone or `withdraw` in place of the time from the issuing chat. A waiver can span multiple days. It expires at that exact instant. Each new work day starts its own accounting. No waiver transfers to a different account, time zone or device. A previous version may ignore a multi-day waiver after rollback. Always verify status.
 
 The dialog runs only on an explicit request, outside the hook and database lock. It defaults to cancellation. It needs an interactive Windows desktop with Windows PowerShell and WPF under the standard Windows directory, macOS with osascript, or graphical Linux with /usr/bin/zenity. A sandbox may block it. Never automate the decision. Missing UI, cancellation, stale evidence, a changed account or concurrent budget edit cannot authorize spending. Recheck status after timeouts or missing responses. The plugin trusts the OS desktop and its local storage. It cannot defend against arbitrary same-user code that can manipulate the UI, replace its files or write SQLite directly.
 

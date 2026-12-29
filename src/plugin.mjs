@@ -471,7 +471,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     if(deliver&&active&&name==='UserPromptSubmit'&&!path.relative(active.data,dir)){
       record.state=state;
       const applied=confirmPolicy(record,active,event,now(),trace);
-      if(applied==='retired')advice.push('[FUEL GUARD] Temporary permissions require Fuel Override desktop approval. No permission changed.');
+      if(applied==='retired')advice.push('[FUEL GUARD] No permission changed. Fuel Override needs desktop approval. A phone reply cannot approve.');
       if(applied==='armed')advice.push('[FUEL GUARD] Test armed for the next main-chat tool result.');
       if(applied===true)advice.push('[FUEL GUARD] Policy confirmation accepted. Verify saved values with status --profile --read-only.');
       if(applied===false)advice.push('[FUEL GUARD] Confirmation rejected. Check fresh status and generate a new preview.');
@@ -638,7 +638,7 @@ export async function requestPolicy(active,id,kind,body,now=Date.now){
   const p=report.preview;
   if(!p||report.recovery!=='backed-up')
     throw Error(report.previewError??'Check active profile, fresh readings and recovery first.');
-  if(!askDesktop(approvalText(active,id,p)))throw Error('Cancelled or desktop unavailable. No approval.');
+  if(!askDesktop(approvalText(active,id,p)))throw Error('Cancelled or desktop unavailable. No approval. Check status. A phone reply cannot approve.');
   return writeDay(active.data,record=>commitDecision(record,active,id,kind,body,at,now(),p));
 }
 
@@ -859,7 +859,12 @@ if(isMain(process.argv[1])){
       console.error(report.previewError??'Cannot preview. Check current account, work day and storage.');
       process.exit(1);
     }
-    console.log(JSON.stringify(report.preview));
+    // A preview is safe to show remotely. The internal change detector
+    // stays local so it cannot be mistaken for a copyable approval code.
+    const {binding,...preview}=report.preview;
+    if(preview.approval==='desktop-only')
+      preview.nextStep='Review the Fuel Guard dialog on the host desktop. A phone reply cannot approve.';
+    console.log(JSON.stringify(preview));
   }else if(process.argv[2]==='configure'){
     const [dir,date,flag,...args]=process.argv.slice(3);
     if(flag!=='--user-authorized')throw Error('Explicit --user-authorized required');

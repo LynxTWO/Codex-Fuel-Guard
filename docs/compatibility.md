@@ -1,5 +1,11 @@
 # Platform compatibility and delivery evidence
 
+## Phone requests
+
+From 0.9.6, Fuel Override can show a [read-only proposal](settings.md#using-a-phone). Native phone approval is unsupported for iOS and Android on every host. A paired client, ordinary message, permission decision or multiple-choice answer cannot authorize a Fuel Guard override. The owner must review the host desktop dialog.
+
+In an isolated Windows test with CLI 0.180.0-alpha.5.1, default mode listed the question tool but rejected its use. Plan mode accepted an answer from a scripted test client. Both an answered question and an interrupted question produced a resolved notification. The plugin has no documented way to verify the human origin of these events. No physical phone was tested.
+
 ## 0.7.11 runtime policy
 
 Ordinary packages require external Node.js 24 with SQLite. No runtime is downloaded or installed by Fuel Guard. Inspect runtime.source, runtime.version, runtime.platform and runtime.arch in a profile status check to see which interpreter ran the check. These fields describe that process only. A manually chosen interpreter can differ from the hook's. Private runtime experiments are excluded from standard distribution and have no desktop upload qualification.

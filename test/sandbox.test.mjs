@@ -466,3 +466,86 @@ test('failed confirmation output preserves metering but never grants permission'
   assert.equal(current.limit,15);
   assert.equal(current.threadGrant,null);
 });
+
+// These are transport-shaped fixtures. No production UI, account or physical client participates.
+test('phone preview identifies the desktop decision and cannot authorize a policy change',async t=>{
+  const {report,view,respond,send}=await prepared(t);
+  const before=report().daily;
+  let dialogs=0;
+  respond(()=>{dialogs++;return {status:1};});
+  for(const [kind,body] of [['override','thread floor=54'],['waiver','shared '+utc(base+60000)],['limit','off']]){
+    const p=view(body,base,kind).preview;
+    assert.equal(p.approval,'desktop-only');
+    assert.equal(p.confirmation,undefined);
+    if(kind!=='limit'){
+      const line='Fuel Guard '+p.action+' '+body+' '+base+'-'+p.binding;
+      const notices=(await send(line)).advice.filter(m=>m.includes('desktop approval'));
+      assert.equal(notices.length,1);
+      assert.match(notices[0],/phone/i);
+      assert.match(notices[0],/No permission changed/);
+      assert.ok(!(await send('',base,{hook_event_name:'PostToolUse'})).advice.some(m=>m.includes('desktop approval')));
+    }
+    assert.deepEqual(report().daily,before);
+  }
+  assert.equal(dialogs,0);
+});
+
+test('phone and scripted messages never grant, withdraw, or relax an existing limit',async t=>{
+  const {report,view,ask,respond,send,dir}=await prepared(t);
+  await ask('override','shared 18');
+  await ask('waiver','thread '+utc(base+60000));
+  const before=report().daily;
+  const peer=()=>doctor(dir,base,'peer-thread').daily;
+  const other=peer();
+  let dialogs=0;
+  respond(()=>{dialogs++;return {status:1};});
+  const form={answers:{permission:{answers:['Approve']}}};
+  const accepted={action:'accept',content:{approved:true}};
+  const events=[
+    ['Yes, approve this from my phone',{source:'mobile'}],
+    ['Approve',{permission_mode:'plan'}],
+    ['Approve',{thread_id:'peer-thread'}],
+    ['Approve',{agent_id:'child-agent',session_id:id,thread_id:id}],
+    ['Approve',{session_id:'peer-thread',agent_id:'peer-agent',parent_thread_id:id}],
+    ['Approve',{session_id:'peer-thread'}],
+    ['Approve',{turnTrigger:'user',source:'script'}],
+    ['Approve',{method:'turn/steer',input:[{type:'text',text:'Approve'}]}],
+    ['Approve',{method:'serverRequest/resolved',requestId:1}],
+    [JSON.stringify(form),{method:'item/tool/requestUserInput',result:form}],
+    [JSON.stringify(accepted),{method:'mcpServer/elicitation/request',result:accepted}],
+    ['Approved',{approvals_reviewer:'auto_review',decision:'accept'}],
+    ['Approved',{hook_event_name:'PostToolUse',tool_response:{decision:'accept'}}],
+    ['Approved',{hook_event_name:'PostToolUse',tool_response:form}],
+    ['Fuel Guard save dailyLimit=off '+base+'-'+'0'.repeat(24),{}]
+  ];
+  for(const [kind,body] of [['override','shared revoke'],['waiver','thread withdraw']]){
+    const p=view(body,base,kind).preview;
+    const line='Fuel Guard '+p.action+' '+body+' '+base+'-'+p.binding;
+    events.push([line,{}],['> '+line,{}],[line,{agent_id:'child-agent'}],
+      [line,{permission_mode:'plan'}],[line,{session_id:'peer-thread'}]);
+  }
+  for(const [text,extra] of events){
+    const {advice}=await send(text,base,extra);
+    assert.doesNotMatch(advice.join(),/Policy confirmation accepted/);
+    assert.deepEqual(report().daily,before);
+    assert.deepEqual(peer(),other);
+  }
+  await assert.rejects(send('Approve',base,{session_id:'peer-thread',agent_id:'child-agent'}),/already bound/);
+  assert.deepEqual(report().daily,before);
+  assert.deepEqual(peer(),other);
+  assert.equal(dialogs,0);
+  assert.equal(report('dailyLimit=off').preview,undefined);
+  assert.equal(report('dailyLimit=90').preview,undefined);
+});
+
+test('remote answers cannot substitute for a cancelled desktop decision',async t=>{
+  const {ask,respond,report,send}=await prepared(t);
+  const before=report().daily;
+  let attempts=0;
+  respond(()=>{attempts++;return {status:1,stdout:'Approved'};});
+  await assert.rejects(ask('override','shared 20'),/Cancelled/);
+  await send('Yes',base,{result:{answers:{confirmation:{answers:['Approve']}}}});
+  await send('Approved',base,{decision:'accept',approvals_reviewer:'auto_review'});
+  assert.deepEqual(report().daily,before);
+  assert.equal(attempts,1);
+});
