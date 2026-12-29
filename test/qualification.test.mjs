@@ -19,18 +19,40 @@ test('missing, simulated, stale, unreviewed or incomplete evidence blocks promot
     {days:[field.days[0],field.days[0]]},{days:[field.days[0],{...field.days[1],successes:48}]},
     {days:[field.days[0],{...field.days[1],date:'2026-02-30'}]},{days:[field.days[0]]},
     {days:[field.days[0],{...field.days[1],attempts:49}]}])assert.equal(fieldReady({...field,...patch}),false);
-  const review={version:'fixture',openCritical:0,targets:{}},hashes={};
-  const check=()=>gates(results,'fixture',hashes,review,true);
+  const commit='1'.repeat(40),review={version:'1.0.0',commit,openCritical:0,targets:{}},hashes={};
+  const check=()=>gates(results,'1.0.0',hashes,review,true,undefined,'picker',commit);
   assert.equal(check().rc,false);
   for(const target of Object.keys(targets)){
     hashes[target]='a'.repeat(64);
-    results.perTarget[target]={packaging:true,firstUse:true,launcher:true,rollback:true,reset:true,upgrade:true};
+    results.perTarget[target]={packaging:true,rebuilt:true,fallback:true,firstUse:true,launcher:true,rollback:true,reset:true,upgrade:true};
     review.targets[target]={target,variant:'picker',ci:'pass',openCritical:0,selfApproved:false,maintainerApproved:true,supportReviewed:true,field,kind:'native-desktop',independent:true,reviewed:true,sha256:hashes[target],
       ...Object.fromEntries(checks.map(k=>[k,'pass']))};
   }
   assert.ok(check().stable);
-  const scoped=(target,variant)=>gates(results,'fixture',hashes,review,true,target,variant);
+  const scoped=(target,variant)=>gates(results,'1.0.0',hashes,review,true,target,variant,commit);
   assert.throws(()=>scoped('unknown'));
+  review.commit='2'.repeat(40);
+  assert.equal(check().rc,false);
+  delete review.commit;
+  assert.equal(check().rc,false);
+  review.commit=commit;
+  assert.equal(gates(results,'1.0.0',hashes,review,true).rc,false);
+  review.withdrawn=['linux-arm64'];
+  assert.ok(scoped('windows-x64').stable);
+  assert.equal(scoped('linux-arm64').beta,false);
+  for(const bad of ['all',['all'],['unknown'],null,{target:'linux-arm64'}]){
+    review.withdrawn=bad;
+    assert.equal(scoped('windows-x64').beta,false);
+  }
+  review.withdrawn=[];
+  const win=results.perTarget['windows-x64'];
+  win.rebuilt=false;
+  assert.equal(scoped('windows-x64').rc,false);
+  assert.ok(scoped('linux-arm64').stable);
+  win.rebuilt=true;win.fallback=false;
+  assert.equal(scoped('windows-x64').matrix['windows-x64'].level,'rc');
+  win.fallback=true;
+  assert.ok(check().stable);
   assert.throws(()=>scoped('linux-arm64','catalog'));
   assert.equal(scoped('windows-x64','catalog').rc,false);
   assert.equal(scoped('windows-x64','universal').rc,false);
@@ -68,8 +90,8 @@ test('missing, simulated, stale, unreviewed or incomplete evidence blocks promot
     assert.equal(check().rc,false);
     row[key]=prior;
   }
-  assert.equal(gates(results,'other',hashes,review,true).rc,false);
-  assert.equal(gates(results,'fixture',hashes,review,false).rc,false);
+  assert.equal(gates(results,'other',hashes,review,true,undefined,'picker',commit).rc,false);
+  assert.equal(gates(results,'1.0.0',hashes,review,false,undefined,'picker',commit).rc,false);
   review.openCritical=1;
   assert.equal(scoped("windows-x64").rc,false);
   assert.equal(check().stable,false);

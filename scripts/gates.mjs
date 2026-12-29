@@ -38,10 +38,13 @@ export function fieldReady(field){
   return total>=100&&Number.isSafeInteger(total*100)&&ok*100>=total*99;
 }
 
-export function gates(results,version,hashes,review,clean,selected,variant='picker'){
+export function gates(results,version,hashes,review,clean,selected,variant='picker',commit){
   const names=Object.keys(targets);
   if(selected!==undefined&&!names.includes(selected))throw Error('Unknown target');
   if(!['picker','universal'].includes(variant)&&!(variant==='catalog'&&selected==='windows-x64'))throw Error('Unknown variant');
+  const frozen=typeof commit==='string'&&/^[a-f0-9]{40}$/.test(commit)&&review?.commit===commit;
+  const withdrawn=review?.withdrawn===undefined?[]:review.withdrawn;
+  const shared=!Array.isArray(withdrawn)||withdrawn.some(t=>!names.includes(t));
   const development=results.functional===true;
   const alpha=development&&results.stress===true&&results.handoff===true&&results.mutations===true;
   const matrix={};
@@ -51,6 +54,7 @@ export function gates(results,version,hashes,review,clean,selected,variant='pick
     const bound=present&&review?.version===version&&row?.target===target&&row.variant===variant&&row.sha256===sha256;
     const blockers=[];
     if(!present)blockers.push('missing-artifact');
+    if(shared||withdrawn.includes(target))blockers.push('withdrawn');
     if(!alpha)blockers.push('shared-tests');
     const local=results.perTarget?.[target];
     if(local?.packaging!==true)blockers.push('package');
@@ -59,7 +63,9 @@ export function gates(results,version,hashes,review,clean,selected,variant='pick
       blockers.push('target-fixtures');
     if(review?.openCritical>0||row?.openCritical>0)blockers.push('critical');
     const beta=!blockers.length;
-    if(!clean)blockers.push('dirty');
+    if(clean!==true)blockers.push('dirty');
+    if(!frozen)blockers.push('source-review');
+    if(local?.rebuilt!==true)blockers.push('rebuild');
     if(!bound)blockers.push('artifact-review');
     if(!bound||row.ci!=='pass')blockers.push('ci');
     if(!bound||review.openCritical!==0||row.openCritical!==0)blockers.push('critical-review');
@@ -68,6 +74,8 @@ export function gates(results,version,hashes,review,clean,selected,variant='pick
     if(!bound||!fieldReady(row.field))blockers.push('field');
     const rc=!blockers.length;
     if(!bound||row.maintainerApproved!==true||row.supportReviewed!==true)blockers.push('signoff');
+    if(local?.fallback!==true)blockers.push('fallback');
+    if(!/^[1-9]\d*\.\d+\.\d+$/.test(version))blockers.push('development-version');
     const stable=!blockers.length;
     matrix[target]={version,target,variant,sha256:sha256??null,beta,rc,stable,blockers,
       level:stable?'stable':rc?'rc':beta?'beta':present?'experimental':'unavailable'};

@@ -6,6 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {functional,gates,checks} from './gates.mjs';
+import {artifact,reviewFallback,releaseDraft,renderNotes,reviewKit} from './release-review.mjs';
 import {pickerName} from './beta-kit.mjs';
 import {targets} from './targets.mjs';
 import incidents from './incidents.json' with {type:'json'};
@@ -22,7 +23,10 @@ const full=windows&&!opts.portable;
 const required=opts.require??(full?'beta':'alpha');
 if(!['development','alpha','beta','rc','stable'].includes(required))throw Error('Unknown qualification stage');
 const out='.local/qualification';
-if(opts.evidence&&path.resolve(opts.evidence)===path.resolve(out+'/evidence-template.json'))throw Error('Use a separate reviewed evidence file');
+const outputs=['report.json','evidence-template.json','support-draft.md',
+  ...Object.keys(targets).map(t=>'review-'+t+'.md')];
+if(opts.evidence&&outputs.some(name=>path.resolve(opts.evidence).toLowerCase()===path.resolve(out,name).toLowerCase()))
+  throw Error('Use a separate reviewed evidence file');
 fs.mkdirSync(out,{recursive:true});
 const git=(...args)=>{
   const p=spawnSync('git',args,{encoding:'utf8',windowsHide:true});
@@ -34,6 +38,9 @@ const report={version:JSON.parse(fs.readFileSync('package.json')).version,commit
   started:new Date().toISOString(),required,steps:{},hashes:{},status:'incomplete'};
 const save=()=>fs.writeFileSync(out+'/report.json',JSON.stringify(report,null,2)+'\n');
 save();
+// Interrupted qualification must not leave an earlier stable list in view.
+for(const name of outputs.filter(n=>n.endsWith('.md')))
+  fs.writeFileSync(path.join(out,name),'Qualification incomplete. No stable assets.\n');
 const results={perTarget:{}};
 report.selected=opts.target??null;report.variant=opts.variant;
 function step(name,args,inspect=()=>({valid:true})){
@@ -90,7 +97,9 @@ if(full||opts.package){
       }else report.hashes[target]=hash;
       return {valid:true};
     });
-    results.perTarget[target]={packaging:results[key]};
+    const rebuild='rebuild-'+target;
+    if(results[key])step(rebuild,['scripts/package.mjs','--advisories','--target='+target,'--compare']);
+    results.perTarget[target]={packaging:results[key],rebuilt:results[rebuild]===true};
   }
 }
 if(full&&selected.includes('windows-x64')){
@@ -106,13 +115,15 @@ if(opts.variant==='universal'){
   report.hashes={};
   for(const target of selected){
     if(report.universalHash)report.hashes[target]=report.universalHash;
-    results.perTarget[target]={packaging:results['pack-universal']===true};
+    results.perTarget[target]={packaging:results['pack-universal']===true,
+      rebuilt:results['rebuild-universal']===true};
   }
 }
-const template={version:report.version,openCritical:null,targets:{}};
+const template={version:report.version,commit,withdrawn:[],openCritical:null,targets:{}};
 for(const [target,sha256] of Object.entries(report.hashes)){
   template.targets[target]={sha256,target,variant:opts.variant,ci:'untested',selfApproved:null,
     openCritical:null,maintainerApproved:false,supportReviewed:false,
+    fallback:{target,version:null,variant:null,sha256:null,verified:false},
     fixtures:{launcher:'untested',firstUse:'untested',upgrade:'untested',reset:'untested',rollback:'untested'},
     field:{source:'unverified',reviewed:false,consecutiveFailures:null,missedRefreshWrites:null,days:[]},
     kind:'unverified',independent:false,reviewed:false,
@@ -120,8 +131,31 @@ for(const [target,sha256] of Object.entries(report.hashes)){
 }
 fs.writeFileSync(out+'/evidence-template.json',JSON.stringify(template,null,2)+'\n');
 const review=opts.evidence?JSON.parse(fs.readFileSync(opts.evidence)):null;
-report.gates=gates(results,report.version,report.hashes,review,report.clean,opts.target,opts.variant);
+for(const target of selected){
+  const local=results.perTarget[target];
+  if(!local)continue;
+  const present=artifact('dist',report.version,target,opts.variant,report.hashes[target]);
+  if(!present&&local.packaging){
+    local.packaging=false;
+    results['final-'+target]=false;
+  }
+  local.fallback=reviewFallback('dist',report.version,target,review?.targets?.[target]?.fallback);
+}
+// Reconfirm the revision and worktree after packaging. Local review data
+// belongs outside version control and cannot establish its own approval.
+report.clean=report.clean&&commit===git('rev-parse','HEAD')&&git('status','--porcelain')==='';
+report.gates=gates(results,report.version,report.hashes,review,report.clean,opts.target,opts.variant,commit);
 report.status=report.gates[required]&&Object.values(results).every(Boolean)?'passed':'blocked';
+const draft=releaseDraft(report,review,'dist');
+report.stableAssets=draft.assets;
+if(required==='stable'&&!selected.every(t=>draft.assets.some(a=>a.targets.includes(t))))report.status='blocked';
+fs.writeFileSync(out+'/support-draft.md',renderNotes(draft));
+for(const target of Object.keys(targets)){
+  const row=draft.matrix[target];
+  // Always replace generated drafts, including unavailable rows, to avoid
+  // leaving an earlier approval beside a newer candidate.
+  fs.writeFileSync(out+'/review-'+target+'.md',row.candidate?reviewKit(draft,target):'Unavailable in this run.\n');
+}
 if(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_STEP_SUMMARY){
   const lines=['### Fuel Guard qualification','', '| Suite | Result | Fixture locations |','|---|---|---|'];
   for(const [name,step] of Object.entries(report.steps)){
