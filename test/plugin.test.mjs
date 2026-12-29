@@ -109,9 +109,25 @@ test('eight concurrent hook processes share one cold read and record once per re
   const script=`
     import {observe} from './src/plugin.mjs';
     import fs from 'node:fs';
+    import {DatabaseSync} from 'node:sqlite';
+    const dir=process.env.PLUGIN_DATA;
+    let at;
     await observe({session_id:process.argv[1],hook_event_name:'PostToolUse'},{
-      initialize:true,dir:process.env.PLUGIN_DATA,read:async()=>{
-        fs.appendFileSync(process.env.PLUGIN_DATA+'/reads','x');
+      initialize:true,dir,now:()=>at=Date.now(),read:async()=>{
+        // Only a duplicate reader touches the diagnostic path. Record
+        // bounded timing and state categories, never the cache payload.
+        if(fs.existsSync(dir+'/reads')){
+          const db=new DatabaseSync(dir+'/shadow.sqlite',{readOnly:true});
+          try{
+            const row=db.prepare('SELECT body FROM cache WHERE id=1').get();
+            const r=row&&JSON.parse(row.body);
+            const expired=Object.values(r?.state?.windows??{}).some(w=>w.available&&w.resetsAt&&
+              r.at<w.resetsAt*1000&&at>=w.resetsAt*1000);
+            fs.appendFileSync(dir+'/misses',JSON.stringify({row:!!row,ageMs:r?.at?at-r.at:null,
+              plan:!!r?.plan,expired,sameDay:r?.at?new Date(at).toDateString()===new Date(r.at).toDateString():null}));
+          }finally{db.close();}
+        }
+        fs.appendFileSync(dir+'/reads','x');
         await new Promise(r=>setTimeout(r,650));
         return ${JSON.stringify(cold)};
       }});
@@ -124,7 +140,9 @@ test('eight concurrent hook processes share one cold read and record once per re
     child.stderr.on('data',x=>err+=x);
     child.on('close',code=>code?reject(Error(err)):resolve(output?i%4:null));
   })));
-  assert.equal(fs.readFileSync(path.join(dir,'reads'),'utf8'),'x');
+  const misses=path.join(dir,'misses');
+  assert.equal(fs.readFileSync(path.join(dir,'reads'),'utf8'),'x',
+    fs.existsSync(misses)?fs.readFileSync(misses,'utf8'):'One cold refresh expected');
   assert.ok(results.every(x=>x===null));
   assert.equal(doctor(dir).history.length,4);
   assert.equal(doctor(dir).daily.baseline,80);
@@ -271,4 +289,43 @@ test('WAL recovery retries extended BUSY before issuing a single read',async t=>
   assert.equal(reads,1);
   assert.equal(retries,2);
   assert.equal(doctor(dir,at).windows[0].remaining,70);
+});
+
+test('one tick of negative clock skew rechecks time without trusting a future cached reading',async t=>{
+  const dir=temporary(t),at=Date.now();
+  let wall=at,reads=0;
+  const options={dir,initialize:true,now:()=>wall,read:async()=>{reads++;return sample(30);}};
+  await observe(event,options);
+  wall=at-4;
+  const catchUp=setTimeout(()=>{wall=at;},1);
+  try{
+    const result=await observe({...event,session_id:'second-forecast'},options);
+    assert.equal(reads,1);
+    assert.equal(result.unavailable,false);
+    assert.equal(doctor(dir,at).last.cached,true);
+  }finally{clearTimeout(catchUp);}
+  wall=at-4;
+  const stuck=await observe({...event,session_id:'third-forecast'},options);
+  assert.equal(stuck.unavailable,true);
+  assert.equal(doctor(dir,at).lastFailure.reason,'clock-regression');
+  assert.equal(reads,2);
+});
+
+test('clock catch-up never reuses a quota snapshot across a reset',async t=>{
+  const dir=temporary(t),reset=Math.floor(Date.now()/1000)+120,at=reset*1000-1;
+  let wall=at,reads=0;
+  const options={dir,initialize:true,now:()=>wall,read:async()=>{
+    const r=sample(30);
+    r.rateLimits.secondary.resetsAt=reads++===0?reset:reset+86400;
+    return r;
+  }};
+  await observe(event,options);
+  wall=at-5;
+  const catchUp=setTimeout(()=>{wall=at+1;},1);
+  try{
+    const result=await observe(event,options);
+    assert.equal(result.unavailable,false);
+    assert.equal(reads,2);
+    assert.equal(doctor(dir,wall).last.cached,false);
+  }finally{clearTimeout(catchUp);}
 });

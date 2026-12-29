@@ -340,7 +340,15 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         accountAnchor:anchorDay.account,resetsAt:anchorDay.reset,remaining:anchorDay.low,seenAt:anchorDay.seen,available:false,fired:[],recovery:{}};
     }
     let saveRecipient;
-    const t=now();
+    let t=now();
+    // Across processes the wall clock may step back by a timer tick.
+    // Re-read it once within budget. Never accept a future sample or move
+    // a reset, local-day boundary or deadline to make a cache hit.
+    const behind=record.at-t;
+    if(behind>0&&behind<=16&&remaining(end)>80){
+      await new Promise(resolve=>setTimeout(resolve,behind));
+      t=now();
+    }
     const expired=Object.values(guard.state.windows).some(w=>w.available&&w.resetsAt&&
       record.at<w.resetsAt*1000&&t>=w.resetsAt*1000);
     const cached=!expired&&!!record.at&&t>=record.at&&t-record.at<15000&&

@@ -5,6 +5,7 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const cases=[
+  ['plugin','behind>0&&behind<=16','behind>0&&behind<=2','plugin','one tick of negative clock skew'],
   ['worker','source?.parent_thread_id===root.id','true','worker','worker identity needs'],
   ['worker','last.input>=n','total.input>=n','worker','worker concurrency isolates'],
   ['worker','p.highest=index','p.highest=-1','worker','worker advisory levels'],

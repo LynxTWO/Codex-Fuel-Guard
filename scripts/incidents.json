@@ -54,5 +54,6 @@
   "worker-unknown": "worker evidence gaps",
   "worker-handoff": "worker durable handoff",
   "worker-private-report": "worker reports do not expose",
+  "cold-clock-skew": "one tick of negative clock skew",
   "writer-spin": "a held WAL writer must time out without spinning"
 }
