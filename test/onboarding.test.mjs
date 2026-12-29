@@ -22,14 +22,18 @@ function setup(t){
 }
 test('only absolute executable paths, including PATH-only desktop CLI',t=>{
   const {dir}=setup(t);
+  const cwd=path.join(dir,'project');
+  fs.mkdirSync(cwd);
   const file=process.platform==='win32'?path.join(dir,'codex.exe'):'/usr/local/bin/codex';
   // Simulated existence only. Never create an executable in a system directory.
   const env={PATH:['','relative',dir].join(path.delimiter)};
-  assert.equal(discoverCodex({env,exists:f=>f===file}),file);
-  assert.throws(()=>discoverCodex({env:{PATH:''},exists:()=>false}),{code:'CODEX_NOT_FOUND'});
+  assert.equal(discoverCodex({cwd,env,exists:f=>f===file}),file);
+  assert.throws(()=>discoverCodex({cwd,env:{PATH:''},exists:()=>false}),{code:'CODEX_NOT_FOUND'});
 });
 test('desktop PATH wins over an old build, then redirected AppData remains usable',{skip:process.platform!=='win32'},t=>{
   const {dir}=setup(t);
+  const cwd=path.join(dir,'project');
+  fs.mkdirSync(cwd);
   const env={ProgramFiles:path.join(dir,'Program Files'),LOCALAPPDATA:path.join(dir,'redirected')};
   const old=path.join(env.LOCALAPPDATA,'OpenAI','Codex','bin','old','codex.exe');
   const desktop=path.join(env.ProgramFiles,'WindowsApps','OpenAI.Codex_fixture','app','resources','codex.exe');
@@ -38,9 +42,9 @@ test('desktop PATH wins over an old build, then redirected AppData remains usabl
     fs.writeFileSync(f,'fixture');
   }
   env.PATH=path.dirname(desktop);
-  if(process.platform==='win32')assert.equal(discoverCodex({env}),desktop);
+  assert.equal(discoverCodex({cwd,env}),desktop);
   env.PATH='';
-  assert.equal(discoverCodex({env}),old);
+  assert.equal(discoverCodex({cwd,env}),old);
 });
 test('before the first hook configure creates nothing',t=>{
   const {dir,set,report}=setup(t);

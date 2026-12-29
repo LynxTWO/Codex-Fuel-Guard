@@ -7,8 +7,6 @@ description: Set up Fuel Guard, check prerequisites, test delivery or configure 
 
 On Windows set `$node = Join-Path $env:ProgramFiles 'nodejs\node.exe'`. Set `$entry` to the absolute path of [the packaged CLI](../../plugin.mjs), relative to this installed skill directory. Resolve from the installed plugin, never the user's project. Use the current Codex profile. If Node.js 24 is unavailable, report the prerequisite.
 
-To increase or disable an existing daily limit, handle that change separately using `& $node $entry request-limit --profile VALUE` with 1 to 100 or off. Only the user can approve in the local desktop dialog. Never interact with that dialog, use authorization flags or retry automatically. Verify saved settings with read-only status.
-
 Run `& $node $entry setup --profile` for onboarding. Show runtime source, Node and CLI versions, health, recovery, each handler’s live trust, saved decision and activity separately. If the CLI omits this source, live trust is unverified. Ask the user to review desktop hooks. Never grant trust or seek elevation. Show plan and coverage, available credits, local day and settings. Mark missing readings or unreconciled spending unknown. Offer keep, edit, cancel and optional delivery test. Verify installation.id and version. If identity or current values are uncertain, stop and explain how to run Fuel Doctor. Never substitute another installation.
 
 ## Open settings
@@ -31,7 +29,7 @@ A device handoff is a separate private terminal operation. Never ask for an FG1 
 
 Before raising an existing daily limit or turning it off, explain that the owner must review the Fuel Guard desktop dialog on the host. A phone reply, form or Codex approval cannot authorize this. If away, show the proposed difference only and stop. Do not queue or retry. If access is unclear, check that the owner can operate the desktop dialog first.
 
-Only on explicit request in the main chat with the owner ready at the desktop, use `& $node $entry request-limit --profile VALUE` separately with 1–100 or off. Never click or automate the dialog. Verify read-only status even after a missing reply. Never use a settings confirmation to relax a limit. For a provisional reset gap follow [Fuel Override](../fuel-override/SKILL.md). Keep the first-day procedure below separate.
+Only on explicit request in the main chat with the owner ready at the desktop, use `& $node $entry request-limit --profile VALUE` separately with 1–100 or off. Never operate the dialog, supply authorization flags or retry automatically. Verify read-only status even after a missing reply. Never use a settings confirmation to relax a limit. For a provisional reset gap follow [Fuel Override](../fuel-override/SKILL.md). Keep the first-day procedure below separate.
 
 ## Save changes
 
