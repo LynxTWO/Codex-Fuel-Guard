@@ -95,7 +95,9 @@ The 0.9.5 readiness run closes the outstanding setup fixture work. See [first us
 
 **Live evidence, 2026-12-29 — passed on the upgraded Windows profile.** The user selected “Apply and stop at weekly reset” in the native confirmation for a shared 4% floor through 18:00 America/New_York (23:00 UTC). The hook reported success. Read-only Fuel Status matched the applied receipt to policy revision 3 and showed one shared floor with the correct expiry and stop policy. The previous midnight grant and overlapping waiver were both gone. Recorded usage was unchanged. A subsequent read confirmed the same policy.
 
-This verifies replacement and readback. It does not identify the answering device or establish paired operation, restart persistence or expiry at the deadline. Reset edge cases remain covered by simulation.
+**Live phone approval, 2026-12-29 — passed.** The user confirmed they answered the second native prompt on their phone and selected “Apply and stop at weekly reset”. Fuel Status matched the applied receipt to policy revision 4 on the Windows profile. One shared 3% floor replaced the 4% floor, with expiry at 18:00 America/New_York (23:00 UTC) or the weekly reset, whichever comes first. Usage was preserved. A second read confirmed the policy. Device attribution comes from the user. The receipt verifies the change and does not identify the device.
+
+Keep 5C.5 open for the isolated paired-device procedure. The live phone approval covers one selection. It leaves choice visibility and cancellation on both surfaces, omitted-time replacement, sibling scope and restart persistence to verify. Actual expiry at the deadline remains unobserved. Reset edge cases remain covered by simulation.
 
 ## 6. 1.0.0 — Selective stable release
 
