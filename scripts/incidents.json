@@ -48,5 +48,11 @@
   "forecast-recipient": "forecast alert coalesces",
   "forecast-policy": "forecast daily policy respects",
   "forecast-continuity": "forecast continuity rejects",
+  "worker-session-alias": "worker identity needs",
+  "worker-cache-usage": "worker cumulative appearances",
+  "worker-receipt-loss": "worker concurrent supervisor claims",
+  "worker-unknown": "worker evidence gaps",
+  "worker-handoff": "worker durable handoff",
+  "worker-private-report": "worker reports do not expose",
   "writer-spin": "a held WAL writer must time out without spinning"
 }

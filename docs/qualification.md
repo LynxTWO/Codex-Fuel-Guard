@@ -4,7 +4,7 @@ Run from a clean source checkout with Node 24. Use one invocation at a time. The
 
 ## Universal candidate
 
-Run `npm run qualify -- --variant=universal --require=alpha` on Windows. Include the historical Windows 0.9.0 and 0.9.1 picker ZIPs, the universal 0.9.2 picker ZIP and their .sha256 sidecars in dist alongside the older rollback fixtures. The upgrade exercise switches the same disposable profile to the universal build and back after additional usage. Run `node scripts/probe-universal.mjs <absolute-codex-executable>` separately to check native command selection, untrusted registration and skills in an empty profile.
+Run `npm run qualify -- --variant=universal --require=alpha` on Windows. Include the historical Windows 0.9.0 and 0.9.1 picker ZIPs, the universal 0.9.2, 0.9.3 and 0.9.4 picker ZIPs and their .sha256 sidecars in dist alongside the older rollback fixtures. The upgrade exercise switches the same disposable profile to the universal build and back after additional usage. Run `node scripts/probe-universal.mjs <absolute-codex-executable>` separately to check native command selection, untrusted registration and skills in an empty profile.
 
 The universal picker shares a digest across four independent platform rows. Keep native picker and universal evidence separate. Only packaging is credited automatically for the universal rows. Require Desktop evidence on each target for warning delivery, restart and live accounting. Windows requires drive-absolute plugin and Program Files paths. UNC roots are unsupported. Missing source attribution or a different hook command cannot establish live trust.
 

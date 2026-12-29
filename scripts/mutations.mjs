@@ -5,6 +5,11 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const cases=[
+  ['worker','source?.parent_thread_id===root.id','true','worker','worker identity needs'],
+  ['worker','last.input>=n','total.input>=n','worker','worker concurrency isolates'],
+  ['worker','p.highest=index','p.highest=-1','worker','worker advisory levels'],
+  ['worker','old.nativeId===next.nativeId','true','worker','worker durable handoff'],
+  ['worker','last.input>delta','last.input>total.input','worker','worker evidence gaps'],
   ['forecast','span<120000','span<110000','forecast','shared forecasts are opt-in'],
   ['forecast','high>10','high>11','forecast','forecast latch requires'],
   ['forecast','o.issuer===id','true','forecast-hook','forecast daily policy respects'],

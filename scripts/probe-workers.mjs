@@ -8,6 +8,8 @@ import {execFileSync} from 'node:child_process';
 import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {workerJournal} from '../src/worker.mjs';
 import {AppServer} from '../src/protocol.mjs';
 
 const cli=process.argv[2];
@@ -51,7 +53,7 @@ function schema(){
 
 const owner=new AppServer({executable:cli,codexHome:profile});
 const other=new AppServer({executable:cli,codexHome:profile});
-let events=[],mode,workerCalls=0,held,control,received=0,index=0,broken=false;
+let events=[],mode,linked,workerCalls=0,held,control,received=0,index=0,broken=false;
 const alert='[FUEL GUARD] Disposable worker checkpoint test.';
 const item=(ns,name,args)=>({type:'function_call',id:'fc_'+index,call_id:'call_fixture_'+index,
   namespace:ns,name,arguments:JSON.stringify(args),status:'completed'});
@@ -82,6 +84,7 @@ async function scripted(req,res){
     workerCalls++;
     if(mode!=='observe'&&workerCalls===1){held=res;return;}
     if(mode==='observe'&&workerCalls<=2){
+      await until(()=>linked);
       // Read the unused, empty fixture goal. Never create or change a goal.
       assert.ok(body.tools.some(t=>t.name==='goals'&&t.tools.some(x=>x.name==='get_goal')));
       return answer(res,workerCalls===1?39000:63000,item('goals','get_goal',{}));
@@ -94,7 +97,20 @@ async function scripted(req,res){
   answer(res,1000,item('multi_agent_v1','spawn_agent',{message:'worker fixture '+mode,fork_context:false}));
 }
 const server=http.createServer((req,res)=>scripted(req,res).catch(()=>{broken=true;res.writeHead(400).end();}));
-owner.on('notification',(method,params)=>events.push({method,params}));
+owner.on('notification',(method,params)=>{
+  events.push({method,params});
+  if(!linked||!['thread/tokenUsage/updated','turn/completed'].includes(method))return;
+  const {key,journal,levels}=linked;
+  if(params.threadId!==key.workerThreadId){
+    assert.throws(()=>journal.record(key,{method,params}));
+    return;
+  }
+  journal.record(key,{method,params});
+  if(method==='thread/tokenUsage/updated'){
+    const hint=journal.boundary(key,params);
+    if(hint)levels.push([hint.level,hint.overshoot]);
+  }
+});
 async function until(predicate){
   for(let i=0;i<250;i++){
     if(broken)throw Error('Unexpected fixture request');
@@ -131,7 +147,11 @@ async function scenario(name){
   assert.ok(started.turn.rootTurnId===parent.turn.id&&spawn.turnId===parent.turn.id);
   assert.ok((await owner.rpc('thread/loaded/list')).data.includes(child));
   assert.equal((await other.rpc('thread/loaded/list')).data.length,0);
-  if(mode!=='observe'){
+  if(mode==='observe'){
+    const db=new DatabaseSync(':memory:');
+    const journal=workerJournal(db),key=journal.bind({root,worker,spawn,started});
+    linked={db,journal,key,levels:[]};
+  }else{
     await until(()=>held);
     const steering={threadId:child,expectedTurnId:started.turn.id,input:[{type:'text',text:alert}]};
     const stop={threadId:child,turnId:started.turn.id};
@@ -161,6 +181,11 @@ async function scenario(name){
     assert.deepEqual(usage.map(e=>e.params.tokenUsage.last.inputTokens),[39000,63000,30770]);
     const total=usage.at(-1).params.tokenUsage.total;
     assert.deepEqual([total.inputTokens,total.cachedInputTokens,total.outputTokens],[132770,120,21]);
+    const {levels,journal,key,db}=linked;
+    assert.deepEqual(levels,[['urgent',3000]]);
+    const r=journal.report(key);
+    assert.deepEqual([r.inputAppearances,r.peakRequestInput,r.cachedInput,r.outcome],[132770,63000,120,'completed']);
+    db.close();linked=null;
   }
   assert.ok(!broken);
   console.log('PASS',mode,'worker requests',workerCalls,'worker turns 1, unrelated active control intact');

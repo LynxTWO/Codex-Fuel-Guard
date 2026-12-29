@@ -42,7 +42,7 @@ for(const event of ['SessionStart','UserPromptSubmit','PostToolUse']){
     statusMessage:'Fuel Guard '+version+(advisories?' (advisories)':' (shadow)')}]}];
 }
 json(path.join(plugin,'hooks/hooks.json'),{hooks});
-for(const file of ['plugin','forecast','reliability','confirmation','approval','handoff','snapshot','recovery','diagnostics','settings','allowance','core','credits','protocol','discovery']){
+for(const file of ['plugin','worker','forecast','reliability','confirmation','approval','handoff','snapshot','recovery','diagnostics','settings','allowance','core','credits','protocol','discovery']){
   fs.copyFileSync(new URL('../src/'+file+'.mjs',import.meta.url),path.join(plugin,file+'.mjs'));
 }
 fs.cpSync(new URL('../skills/',import.meta.url),path.join(plugin,'skills'),{recursive:true});

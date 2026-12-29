@@ -60,3 +60,50 @@ Run `node --test test/persistence.test.mjs`. Fake time advances 86,400,000 ms be
 For live qualification, use an authorized task on a disposable profile in each mode. Record explicit client selection, build, model, pseudonymous recipient, hook count and timestamps. Use the same synthetic crossing and an unrelated control. Compare the code acknowledged in the intended chat with the stored digest locally. Record acknowledgement time minus arming time, observed action, pending operations and observed shared threshold undershoot separately. Never force a real drop. Leave a missing measurement unknown. Do not label a mode supported based on a successful handler exit.
 
 Doctor's observation is recipient-specific. It shows elapsed gaps between committed hooks including idle periods. Sample gaps reflect readings seen by that recipient. No bound exists for unobserved intervals. A healthy shared reader cannot establish another thread's hook activity. A handler write may be retried after a crash before commit.
+
+## Worker observation
+
+0.9.5 adds an optional local report for a supervisor that **already owns a Codex app-server connection**. The Desktop plugin continues to monitor shared account usage only. No worker endpoint is opened, no hooks are added and there is no automatic steering or interruption. A second app-server could not see the disposable workers on the first. Running the report in another chat cannot attach it to the Desktop client.
+
+### Live supervisor integration
+
+The supervisor may import `workerJournal` from the picker's `worker.mjs` or the development checkout's `src/worker.mjs`. Use a dedicated private Node 24 SQLite database with a bounded busy timeout. Do not point it at a Fuel Guard accounting database. The module accepts native objects already received by the supervisor. It performs no RPC. The owner must authenticate its own event source. Structural checks do not authenticate arbitrary JSON.
+
+```js
+import {DatabaseSync} from 'node:sqlite'
+import {workerJournal} from './worker.mjs'
+
+const db = new DatabaseSync(privateDatabasePath, {timeout: 1000})
+const journal = workerJournal(db)
+const key = journal.bind({root, worker, spawn, started}, receivedAt)
+```
+
+- Supply the root and worker thread objects from the owning runtime. Obtain worker metadata using `thread/read` without turn history. Supply the parameters of the root's completed spawn item as `spawn`, and the parameters of the worker's first `turn/started` as `started`. Use receipt times in epoch milliseconds. Collect these facts before consuming usage. If they arrive out of order, buffer only the minimal fields needed and preserve their original observation times. Do not infer the recipient from a folder, parent shell, name or text.
+- Only a direct, distinct, newly spawned worker's first turn is supported. The verified session ID, parent thread and turn, native spawn call ID, worker thread and worker turn form the key. A fork, additional turn, ambiguous relationship or missing native record is unsupported. Retain the key privately or recover it by rebinding the same proof. Keep one journal per trusted supervisor. Close the database on shutdown.
+- Route only matching `thread/tokenUsage/updated` and `turn/completed` notifications. Pass the exact method, parameters and timestamp to `journal.record(key, event, at)`. At an existing, independently verified active-worker boundary call `journal.boundary(key, {threadId, turnId}, at)` for the matching recipient. For a usage update its own parameters supply both IDs. No model request is needed. A null result needs no action. A returned advisory goes to the **supervisor only**. A claim commits before return. Inspect `journal.report(key)` after a lost response. Never resend on an uncertain result. Failed writes should be reported locally and should not halt the job.
+- The initial request-input levels are 40,000 for review, 50,000 for a checkpoint request and 60,000 for an urgent request. Configure the third bind argument as `{levels: [40000, 50000, 60000], enabled: true}`. Use `journal.override(key, {enabled: false}, at)` on an explicit user decision. Changing policy clears pending advice. Levels already reached stay consumed for this worker turn. Do not accept overrides from worker text. These controls have no spending authority.
+- Jumping past several levels yields only the highest pending advisory. A new lower reading can invalidate a pending request. Late, stale (over 90 seconds), mismatched and terminal observations cannot deliver. A missing boundary can lose an advisory. Overshoot measures request input above the threshold when first observed. Delay measures receipt to claim, excluding all delay before the native event. A long request can overshoot arbitrarily.
+- `journal.report(key, at)` shows configured and requested model/effort, measured elapsed time, last fresh request input while active, peak observed request input, cumulative input appearances, cached subset, output, supervisor claims, retries, work and outcome. Request input is a proxy. Actual context peak, costs, worker receipt and missing fields cannot be inferred. Counters are snapshots. Cache hits are already included. Add authoritative absolute values with `journal.annotate(key, {retries: 1, work: {unit: 'accepted bytes', value: 24}})`. Other units include `accepted functions` and `accepted items`. Never infer retries from repeated usage events.
+
+### Private checkpoint and independent jobs
+
+Call `journal.saveCheckpoint(key, data, expectedRevision)` with revision zero for a new checkpoint. Read `journal.checkpoint(key)` after a restart or uncertain write. The revision and verified identity are included automatically. Supply only reviewed local content. A supervisor must verify the actual file hashes and job status independently.
+
+```js
+const data = {
+  requirements: ['Preserve the reference behavior'],
+  sourceHashes: [{source: 'input.c', sha256: verifiedDigest}],
+  candidate: 'local candidate revision 3',
+  checks: ['build passed', 'verification pending'],
+  operations: [{system: 'runner', reference: 'packet-1', nativeId: null, status: 'unknown'}]
+}
+const revision = journal.saveCheckpoint(key, data, 0)
+```
+
+Use an empty operations array when nothing is outstanding. Preserve each job's stable local reference. When an acknowledgement is lost, look up the existing job in the original scheduler before considering any retry. Without a match, leave it unknown. Record a verified status with `journal.reconcile(key, {system, reference, nativeId, status}, revision)`. Allowed verified statuses are queued, running, succeeded, failed and cancelled. Subsequent checkpoints must preserve the reconciled entries. A stale revision, changed native ID or conflicting terminal state fails. Identical retries are idempotent. The journal cannot launch, cancel or resubmit anything.
+
+### Offline report
+
+Pipe one private JSON object into `node worker.mjs --report`. From source use `node src/worker.mjs --report`. Supply `evidence` with the four minimal native objects above, `boundAt` in milliseconds, and `events` containing ordered `{at, method, params}` objects. Optional `options` and `annotations` use the bind and annotation shapes above. Limit the input to 1 MiB and 2,048 events. Only include the relevant worker. Omit messages, paths, logs, raw transcripts and credentials. Replay uses memory, labels simulated claims and cannot route advice. Its result is local and includes native identifiers. Do not paste it into a public issue.
+
+The CLI proof used scripted loopback responses on Windows with Codex 0.180.0-alpha.5.1. The owning client could interrupt a disposable worker or steer it with an expected turn ID. Steering caused another request inside the same turn. These actions are excluded from the shipped module. See the repository's `protocol/worker-0.180.0-alpha.5.1.md` for coverage and limits.

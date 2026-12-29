@@ -59,9 +59,9 @@ Two disposable app-server starts per host listed four skills and three untrusted
 ## 5. 0.9.5 — Worker observation
 
 - [x] 5.1 Inspect installed schemas and reproduce runtime visibility with disposable workers. Record supported identity, context, routing and unsupported operations by client.
-- [ ] 5.2 Implement optional per-task reporting. Test concurrent workers, shared IDs, changed directories, absent metrics, cache accounting, retries and 132770 cumulative appearances without false context alerts.
-- [ ] 5.3 Exercise external 40k, 50k and 60k advisory crossings, skipped levels, overrides and restart. Verify exact recipient, delay, overshoot and no new monitoring turns.
-- [ ] 5.4 Test durable handoff fields and reconcile pending external jobs after lost responses. Verify no cancellation or duplicate submission.
+- [x] 5.2 Implement optional per-task reporting. Test concurrent workers, shared IDs, changed directories, absent metrics, cache accounting, retries and 132770 cumulative appearances without false context alerts.
+- [x] 5.3 Exercise external 40k, 50k and 60k advisory crossings, skipped levels, overrides and restart. Verify exact recipient, delay, overshoot and no new monitoring turns.
+- [x] 5.4 Test durable handoff fields and reconcile pending external jobs after lost responses. Verify no cancellation or duplicate submission.
 - [ ] 5.5 Prove any enabled delivery route in a disposable worker and unrelated control. Document unavailable paths, keep unproven routes disabled and rerun privacy and qualification suites.
 
 ## 6. 1.0.0 — Selective stable release

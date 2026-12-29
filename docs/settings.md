@@ -10,7 +10,7 @@ An exhausted allowance retains its original weekly floor even if consumption con
 
 ## Shared estimates
 
-In 0.9.4 use Fuel Configure to choose `forecast=status` for local estimates or `forecast=alerts` to include advisory warnings. The default is `forecast=off`. Confirm the preview and verify the result with Fuel Status. An absent setting means off. Enabling this feature starts a new series from future hook reads. No extra account requests, monitoring turns or background processes are scheduled.
+From 0.9.4 onward use Fuel Configure to choose `forecast=status` for local estimates or `forecast=alerts` to include advisory warnings. The default is `forecast=off`. Confirm the preview and verify the result with Fuel Status. An absent setting means off. Enabling this feature starts a new series from future hook reads. No extra account requests, monitoring turns or background processes are scheduled.
 
 The estimate compares the last interval with the full retained interval. It shows a whole-minute range until exhaustion at those rates, the sample age, the earliest lower bound and any unknown constraints. The comparison uses daily points under the recipient's policy, weekly and five-hour percentages, and finite directly reported credits separately. A credit-only estimate requires an existing configured profile. The forecast never converts balances into money or assigns shared usage to a task.
 

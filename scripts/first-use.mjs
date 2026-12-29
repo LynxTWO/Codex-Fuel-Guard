@@ -385,7 +385,7 @@ for(const variant of ['windows-x64','universal'])test(variant+' private picker k
     }});
 });
 
-for(const prior of ['0.9.0','0.9.1','0.9.2','0.9.3'])test('Windows picker to universal and rollback from '+prior,async()=>{
+for(const prior of ['0.9.0','0.9.1','0.9.2','0.9.3','0.9.4'])test('Windows picker to universal and rollback from '+prior,async()=>{
   const profile=join('universal upgrade '+prior,'.codex'),name='fuel-guard-preview';
   const cache=path.join(profile,'plugins/cache/created-by-me-remote',name);
   const dir=path.join(profile,'plugins/data',name+'-created-by-me-remote');
@@ -400,7 +400,7 @@ for(const prior of ['0.9.0','0.9.1','0.9.2','0.9.3'])test('Windows picker to uni
     const call=(cmd,...args)=>JSON.parse(run(process.execPath,[file,cmd,'--profile',...args],{extra}));
     return {file,root,call,status:()=>call('status','--read-only')};
   };
-  const old=install(prior,['0.9.2','0.9.3'].includes(prior)?'-universal':''),reset=Math.floor(Date.now()/1000)+86400;
+  const old=install(prior,['0.9.2','0.9.3','0.9.4'].includes(prior)?'-universal':''),reset=Math.floor(Date.now()/1000)+86400;
   const seed=async(entry,used,at)=>{
     const {observe}=await import(pathToFileURL(entry));
     const reading=fixtureReading(reset);
@@ -413,7 +413,7 @@ for(const prior of ['0.9.0','0.9.1','0.9.2','0.9.3'])test('Windows picker to uni
   const date=old.status().daily.date;
   old.call('configure',date,'--user-authorized','creditStep=5','dailyLimit=12');
   // 0.9.3 removed flag-based spending approvals. Never open a real dialog.
-  const grant=prior==='0.9.3'?null:18;
+  const grant=['0.9.3','0.9.4'].includes(prior)?null:18;
   if(grant)old.call('override',date,'shared','18','--user-authorized');
   const before=old.status();
   assert.equal(before.daily.sharedGrant,grant);
@@ -432,7 +432,7 @@ for(const prior of ['0.9.0','0.9.1','0.9.2','0.9.3'])test('Windows picker to uni
   // Make the candidate unavailable, then reopen the same current ledger.
   fs.renameSync(current.root,join('removed candidate '+prior));
   assert.deepEqual(old.status().daily,after.daily);
-  assert.deepEqual(old.status().settings,before.settings);
+  assert.deepEqual(old.status().settings,prior==='0.9.4'?after.settings:before.settings);
 });
 
 test('packaged private handoff through local CLI and isolated profiles',async()=>{

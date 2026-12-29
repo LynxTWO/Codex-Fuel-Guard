@@ -27,3 +27,9 @@ Detailed troubleshooting is off by default. Explicit opt-in stores at most 100 t
 ## Sharing diagnostics
 
 Ask Fuel Doctor for a local support report or run `report --profile` from the installed launcher. Review the JSON yourself before copying it. No automatic submission occurs. Only platform, architecture, versions, runtime class, health categories, hook evidence and synthetic output status are included. Receipt remains unverified until confirmed separately. Unknown fields are omitted or classified as unknown. Never attach raw status, setup, doctor, confirmations, grant logs, receipt codes, private backups or accounting handoffs. Grant and revoke prompts are visible in chat. The guided test stores a recipient timestamp and source in SQLite plus a short-lived claim with hashed receipt evidence.
+
+## Optional worker reports
+
+Normal plugin hooks never import the worker journal. Offline replay reads a bounded, explicitly supplied event bundle from standard input and returns a local report with native identifiers. It uses an in-memory database. A cooperating supervisor may instead provide a separate private SQLite database. That database holds worker identifiers, model settings, usage, policy, claim receipts and any explicit work or checkpoint records. Checkpoints can include private requirements, source identifiers, hashes, candidate notes and job IDs. Exclude secrets. The journal does not read project files or collect prompts, directory names, account credentials, subscription usage or logs.
+
+The supervisor controls access, backup and retention. Keep its database, sidecars, reports and checkpoints outside source control and public support reports. A separate journal survives plugin uninstall. Close it and archive or remove it under your own retention policy only after reconciling independent jobs. Removing it discards local deduplication and recovery history.
