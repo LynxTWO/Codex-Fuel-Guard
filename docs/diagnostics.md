@@ -58,6 +58,17 @@ The second command asks a short-lived local Codex app-server for hooks/list. It 
 | stale observation, healthy account | This thread may be idle or have no eligible events, while another refreshed the account. Confirm using the affected thread. |
 | recovery pending | A verified work event is needed to establish the daily recovery file. |
 
+## Native choices since 0.9.7
+
+Run `status --profile --read-only` using the same installation and main thread. Match `observation.nativeChoice.reference` to the review and check its time. The entry shows only the latest review for this recipient. A previous receipt never confirms a new choice.
+
+- `pending` means the tool callback matched. It expires after five minutes from preview. A restart or unrelated prompt can end it sooner.
+- `kept`, `expired` and `rejected` leave the preference unchanged. A changed account, time zone, balance or policy can invalidate a review.
+- `verified` acknowledges the harmless delivery check only.
+- For `applied`, compare the receipt revision to `daily.policyRevision` and read back the actual grant or waiver, scope, expiry and usage. A later edit can supersede a receipt.
+
+A missing match means the host or hook path is unconfirmed. Check both PostToolUse and UserPromptSubmit for the correct version. Keep monitoring. Avoid retrying a change or starting the desktop dialog automatically. Use the harmless [native check](settings.md#using-a-phone) before any new request.
+
 ## When live enumeration fails
 
 The app-server-start reason covers startup or initialization failure. hooks-read means the query or response failed. source-not-listed means the CLI returned no matching plugin ID. Only a live listing with matching source, handler and entry can establish trusted status. Partial listings, disabled handlers, duplicate handlers and modified commands take precedence over fallback evidence.

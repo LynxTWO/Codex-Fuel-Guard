@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {fixtureId,fixtureReading,rehearseKit,rehearseTransfer,restrictedPreview,verifyRegistration,hash} from './first-use-common.mjs';
+import {fixtureId,fixtureReading,rehearsePopup,rehearseKit,rehearseTransfer,restrictedPreview,verifyRegistration,hash} from './first-use-common.mjs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {audit} from './audit.mjs';
@@ -260,7 +260,11 @@ test('fresh processes recover a missing database and quarantine complete policy 
     assert.deepEqual(sample(who).notices,[]);
   }
 });
-test('picker ZIP and local marketplace coexist without borrowing settings, trust or receipts',async()=>{
+test('picker ZIP and local marketplace coexist without borrowing settings, trust or receipts',async t=>{
+  // Keep the embedded fixture and installed CLI in the same profile zone.
+  const zone=process.env.TZ??Intl.DateTimeFormat().resolvedOptions().timeZone;
+  process.env.TZ=env.TZ;
+  t.after(()=>{process.env.TZ=zone;});
   const picker=path.join(repo,'dist','private-'+version,'windows-x64','fuel-guard-'+version+'-picker.zip');
   assert.equal(hash(picker),hash(zip.replace('-windows.zip','-picker.zip')));
   assert.equal(hash(picker),fs.readFileSync(picker+'.sha256','utf8').split(/\s/)[0]);
@@ -282,6 +286,7 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
     for(const sibling of ['configure','override']){
       const link='../fuel-'+sibling+'/SKILL.md';
       assert.ok(text.includes('('+link+')'));
+      if(sibling==='override')assert.match(text,/native popup delivery check.*Fuel Override/);
       assert.match(fs.readFileSync(path.resolve(path.dirname(file),link),'utf8'),
         sibling==='configure'?/setup --profile/:/preview-override --profile/);
     }
@@ -343,7 +348,18 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
       ['waiver','shared',new Date(Date.now()+172800000).toISOString().split('.')[0]+'Z']]){
     let preview;
     run(acl,[target,'/deny','*S-1-1-0:(WD,AD)']);
-    try{preview=JSON.parse(call('preview-'+kind,scope,value));}
+    try{
+      const before=hash(path.join(target,'shadow.sqlite'));
+      preview=JSON.parse(call('preview-'+kind,scope,value));
+      const popup=JSON.parse(call('preview-popup',kind,scope,value));
+      assert.deepEqual(Object.keys(popup),['questions']);
+      assert.equal(popup.questions.length,1);
+      const [q]=popup.questions;
+      assert.deepEqual(q.options,['Keep current setting','Apply change']);
+      assert.ok(q.title.includes(kind==='override'?'This chat only':'All chats and workers'));
+      assert.ok(q.title.includes(kind==='override'?'53%':value));
+      assert.equal(hash(path.join(target,'shadow.sqlite')),before);
+    }
     finally{run(acl,[target,'/remove:d','*S-1-1-0']);}
     assert.equal(preview.confirmation,undefined);
     assert.equal(preview.binding,undefined);
@@ -358,6 +374,18 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
     run(process.execPath,[remote,'request-'+kind,'--profile',scope,value,'--user-authorized'],
       {extra:{PLUGIN_DATA:undefined},fail:true});
   }
+  const invoke=(hook_event_name,prompt,session_id,fields)=>run(process.execPath,[remote,'--advisories'],
+    {extra:{PLUGIN_DATA:target},input:JSON.stringify({session_id,hook_event_name,prompt,...fields})});
+  const prior=status().daily;
+  for(const [value,expected] of [['18',18],['revoke',null]]){
+    const result=rehearsePopup({call,invoke,spec:['override','thread',value]});
+    assert.equal(result.daily.threadGrant,expected);
+    assert.equal(result.daily.used,prior.used);
+    assert.equal(result.daily.sharedGrant,null);
+    assert.equal(result.daily.policyRevision,prior.policyRevision+(expected?1:2));
+  }
+  run(process.execPath,[remote,'preview-popup','--profile','override','shared','90','--user-authorized'],
+    {extra:{PLUGIN_DATA:undefined},fail:true});
   run(process.execPath,[remote,'override','--profile',day,'thread','18','--user-authorized'],
     {extra:{PLUGIN_DATA:undefined},fail:true});
   assert.equal(JSON.parse(call('doctor','--read-only')).settings.creditStep,5);
@@ -387,12 +415,12 @@ for(const variant of ['windows-x64','universal'])test(variant+' private picker k
   const peer='kit-peer-project',saves=[];
   const from=(session_id,cmd,...args)=>run(process.execPath,[file,cmd,'--profile',...args],
     {extra:{...extra,CODEX_THREAD_ID:session_id},cwd:projects[session_id===id?0:1]});
-  const invoke=(hook_event_name,prompt='',session_id=id)=>{
+  const invoke=(hook_event_name,prompt='',session_id=id,fields={})=>{
     const handler=hooks[hook_event_name][0].hooks[0];
     const command=shared?handler.commandWindows:handler.command.replace('${PLUGIN_ROOT}',root.replaceAll('\\','/'));
     const cwd=projects[session_id===id?0:1];
     const result=ps(command,{extra:{...extra,CODEX_THREAD_ID:session_id,PLUGIN_ROOT:root,PLUGIN_DATA:dir},
-      cwd,input:JSON.stringify({hook_event_name,session_id,prompt,cwd})});
+      cwd,input:JSON.stringify({hook_event_name,session_id,prompt,cwd,...fields})});
     if(hook_event_name==='UserPromptSubmit'&&prompt.startsWith('Fuel Guard save '))
       saves.push({session_id,accepted:result.includes('confirmation accepted')});
     return result;
@@ -419,7 +447,7 @@ for(const variant of ['windows-x64','universal'])test(variant+' private picker k
   assert.equal(fs.existsSync(path.join(profile,'AGENTS.md')),false);
 });
 
-for(const patch of [0,1,2,3,4,5])test('Windows picker to universal and rollback from 0.9.'+patch,async()=>{
+for(const patch of [0,1,2,3,4,5,6])test('Windows picker to universal and rollback from 0.9.'+patch,async()=>{
   const prior='0.9.'+patch;
   const profile=join('universal upgrade '+prior,'.codex'),name='fuel-guard-preview';
   const cache=path.join(profile,'plugins/cache/created-by-me-remote',name);

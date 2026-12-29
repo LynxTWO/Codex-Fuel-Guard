@@ -5,6 +5,13 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const cases=[
+  ['plugin','if(deliver&&(choice||!cached||','if(deliver&&(!cached||','native-choice','native receipt survives'],
+  ['native-choice','!accepted(event.tool_response)','false','native-choice','native pairing ignores workers'],
+  ['native-choice','answer.call!==old.call','false','native-choice','native delayed answers'],
+  ['native-choice','answer.answer!==r.question.options[1]','false','native-choice','native malformed, generic'],
+  ['native-choice','old&&at<=old.at','old&&at<old.at','native-choice','native choices are single use'],
+  ['native-choice','event.agent_id!=null','false','native-choice','native pairing ignores workers'],
+  ['native-choice','event.thread_id!==event.session_id','false','native-choice','native pairing ignores workers'],
   ['confirmation',"approval:'desktop-only'","approval:'chat'",'sandbox','phone preview identifies'],
   ['plugin',"if(!askDesktop(approvalText(active,id,p)))","if(false)",'sandbox','remote answers cannot substitute'],
   ['confirmation',"return 'retired';","return false;",'sandbox','phone preview identifies'],
@@ -12,7 +19,7 @@ const cases=[
   ['plugin','record.failed?record.at:guard.state.lastSample','record.at','concurrency','older cache with a late write marker'],
   ['plugin','!expired&&!recoveredClock','!expired','concurrency','same tick invalidation retries'],
   ['plugin','monitored(w).available&&w.resetsAt','w.available&&w.resetsAt','concurrency','tentative weekly observation'],
-  ['plugin','if(deliver&&(!cached||','if(deliver&&!record.failed&&(!cached||','concurrency','failed cold read survives'],
+  ['plugin','if(deliver&&(choice||!cached||','if(deliver&&!record.failed&&(choice||!cached||','concurrency','failed cold read survives'],
   ['plugin','if(!edited)return true;','return !edited;','concurrency','credit-only invalidation'],
   ['plugin','if(!edited)return true;','return true;','concurrency','threshold change between writer phases'],
   ['plugin',"db.exec('BEGIN');","db.exec('SELECT 1');",'concurrency','doctor reads the cache'],
@@ -32,7 +39,7 @@ const cases=[
   ['allowance','if(d.provisional)return','if(false)return','early-reset','early weekly refill persists'],
   ['plugin','record.timeoutStreak===1','record.timeoutStreak===2','reliability','isolated timeout stays quiet'],
   ['reliability','29*86400000','28*86400000','reliability','rolling reliability uses local calendar'],
-  ['plugin','if(deliver&&(!cached||','if(false&&(!cached||','fault-replay','crash in warning callback'],
+  ['plugin','if(deliver&&(choice||!cached||','if(false&&(choice||!cached||','fault-replay','crash in warning callback'],
   ['plugin','flushReceipt=!!budgetNotice','flushReceipt=false','recovery','duplicate daily threshold remains'],
   ['core','w.remaining <= t &&','w.remaining < t &&','core','20, 10, 5'],
   ['core','Math.min(...crossed)','Math.max(...crossed)','core','steep drop'],

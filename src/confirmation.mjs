@@ -145,7 +145,8 @@ export function preview(record,active,id,body,now,at=now,kind='save',testAt){
   return {...details,expiresAt,confirmation:'Fuel Guard '+details.action+' '+body+' '+at+'-'+digest};
 }
 
-// Called by the local desktop request inside the existing writer transaction.
+// The desktop request and the matched temporary native choice both commit
+// inside the existing writer transaction. Only the desktop can use limit or reconcile.
 export function commitDecision(record,active,id,kind,body,at,now,proposal){
   if(now<at||now>=proposal.expiresAt||!['limit','waiver','override','reconcile'].includes(kind)||
       proposal.binding!==preview(record,active,id,body,now,at,kind).binding)

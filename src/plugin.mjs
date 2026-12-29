@@ -24,6 +24,7 @@ try{
   console.error(message);
   process.exit(1);
 }
+import {nativePreview,nativeEvent,nativeStatus} from './native-choice.mjs';
 import {applyPolicy,preview,confirmPolicy,commitDecision} from './confirmation.mjs';
 import {readSnapshot} from './snapshot.mjs';
 import {checkpointDay,restoreDay} from './recovery.mjs';
@@ -442,10 +443,18 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
 
       if(!cached)recordReading(record,state);
     }
-    // Persist a refresh (including its failure backoff) or a new daily
-    // baseline independently of the pipe. Only the second transaction
-    // can claim delivery or confirm a policy change.
-    if(deliver&&(!cached||record.day!==priorDay||record.day?.seen!==priorSeen)){
+    // Commit the observed request or consumed answer with the current ledger
+    // before any output. A broken acknowledgement cannot resurrect a choice.
+    let choice;
+    if(deliver&&active&&!path.relative(active.data,dir)){
+      record.state=state;
+      choice=nativeEvent(record,active,event,session,now());
+      if(choice==='verified')advice.push('[FUEL GUARD] Native choice check received. No setting changed.');
+      if(choice==='applied')advice.push('[FUEL GUARD] Temporary change applied. Verify with Fuel Status.');
+      if(choice==='rejected')advice.push('[FUEL GUARD] Native choice rejected. Check Fuel Status. No automatic retry.');
+    }
+    // Normal threshold receipts and ordinary settings still depend on output.
+    if(deliver&&(choice||!cached||record.day!==priorDay||record.day?.seen!==priorSeen)){
       // A failed delivery can retry from cache. Carry the backup obligation
       // on this recipient until its output transaction actually commits.
       if(!record.failed)session.pendingReceiptBackup=true;
@@ -471,7 +480,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     if(deliver&&active&&name==='UserPromptSubmit'&&!path.relative(active.data,dir)){
       record.state=state;
       const applied=confirmPolicy(record,active,event,now(),trace);
-      if(applied==='retired')advice.push('[FUEL GUARD] No permission changed. Fuel Override needs desktop approval. A phone reply cannot approve.');
+      if(applied==='retired')advice.push('[FUEL GUARD] No permission changed. Old codes expired. Use Fuel Override for a native choice on phone or desktop, or request desktop approval.');
       if(applied==='armed')advice.push('[FUEL GUARD] Test armed for the next main-chat tool result.');
       if(applied===true)advice.push('[FUEL GUARD] Policy confirmation accepted. Verify saved values with status --profile --read-only.');
       if(applied===false)advice.push('[FUEL GUARD] Confirmation rejected. Check fresh status and generate a new preview.');
@@ -769,11 +778,14 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
     };
     const trace=id&&recipients&&
       db.prepare('SELECT body FROM recipients WHERE id=?').get(id);
-    const seen=trace?JSON.parse(trace.body).trace:null;
-    result.observation={...seen,runtimeMode:'unknown',
+    const recipient=trace?JSON.parse(trace.body):null;
+    const seen=recipient?.trace;
+    const choice=nativeStatus(recipient?.nativeChoice,now);
+    result.observation={...seen,...(choice?{nativeChoice:choice}:{}),runtimeMode:'unknown',
       status:!seen?'unobserved':seen.at>now||now-seen.at>90000?'stale':'fresh'};
     if(proposal){
-      try{result.preview=preview(record,proposal.active,id,proposal.body,now,now,proposal.kind,seen?.test?.at);}
+      try{result.preview=proposal.kind==='popup'?nativePreview(record,proposal.active,id,proposal.body,now):
+        preview(record,proposal.active,id,proposal.body,now,now,proposal.kind,seen?.test?.at);}
       catch(e){result.previewError=e.message;}
     }
     const test=seen?.test;
@@ -848,7 +860,7 @@ if(isMain(process.argv[1])){
       console.error(e.code?'Cannot verify or save local decision. Check status before retrying.':e.message);
       process.exitCode=1;
     }
-  }else if(['preview','preview-override','preview-waiver','preview-test'].includes(command)){
+  }else if(['preview','preview-popup','preview-override','preview-waiver','preview-test'].includes(command)){
     if(!active||!byProfile){
       console.error('Use preview --profile with the installed plugin.');
       process.exit(1);
@@ -917,7 +929,7 @@ if(isMain(process.argv[1])){
     if(command!=='report')result.nextAction=nextAction(result);
     console.log(JSON.stringify(command==='report'?shareReport(result):result,null,2));
   }else if(process.argv[2]&&process.argv[2]!=='--advisories'){
-    throw Error('Unknown command. Use setup, status, doctor, report, preview, preview-override, preview-waiver, preview-test, configure, reconcile, request-override, request-limit, request-reconcile, request-waiver or arm-test.');
+    throw Error('Unknown command. Use setup, status, doctor, report, preview, preview-popup, preview-override, preview-waiver, preview-test, configure, reconcile, request-override, request-limit, request-reconcile, request-waiver or arm-test.');
   }else{
     const start=performance.now();
     const dir=process.env.PLUGIN_DATA;

@@ -1,4 +1,4 @@
-// Shared by the two opt-in native probes. Run only in a standalone process.
+// Shared by the opt-in native probes. Run only in a standalone process.
 // Never pass the caller's home, plugins, credentials or model provider to Codex.
 import fs from 'node:fs';
 import path from 'node:path';

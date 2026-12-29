@@ -30,10 +30,45 @@ export function restrictedPreview(target,status,call){
   assert.equal(setup.hooks.handlers.length,3);
   assert.equal(JSON.parse(call('report')).plugin,setup.installation.version);
   assert.match(JSON.parse(call('preview-test')).confirmation,/^Fuel Guard test /);
+  const {questions}=JSON.parse(call('preview-popup','test'));
+  assert.equal(questions.length,1);
+  assert.deepEqual(questions[0].options,['Keep current setting','Verify delivery']);
   const confirmation=JSON.parse(call('preview','creditStep=5','dailyLimit=15','weeklyThresholds=35,15,5')).confirmation;
   assert.equal(hash(path.join(target,'shadow.sqlite')),original);
   assert.equal(restricted.settings.creditStep,25);
   return confirmation;
+}
+
+// Scripted hook input in the disposable test profile only. Exercises the
+// packaged CLI across fresh processes without requesting a real decision.
+export function rehearsePopup({call,invoke,spec=['test']}){
+  const test=spec[0]==='test',expected=test?'verified':'applied';
+  const check=JSON.parse(call('preview-popup',...spec));
+  const [q]=check.questions;
+  const tool='request_user_input_async',key='call_local_'+spec.at(-1);
+  const common={permission_mode:'default',turn_id:'fixture-turn'};
+  const status=()=>JSON.parse(call('status','--read-only'));
+  const start=performance.now();
+  invoke('PostToolUse','',fixtureId,{...common,tool_name:tool,tool_use_id:key,
+    tool_input:check,tool_response:'{"accepted":true}'});
+  const dispatch=performance.now()-start;
+  assert.equal(status().observation.nativeChoice?.state,'pending');
+  const prompt='<send_user_message_question_reply>\n'+
+    JSON.stringify([{questionItemId:JSON.stringify([tool,key,0]),question:q.title,answer:q.options[1]}])+
+    '\n</send_user_message_question_reply>';
+  const reply=()=>invoke('UserPromptSubmit',prompt,fixtureId,common);
+  const notice=test?/check received/:/Temporary change applied/;
+  const at=performance.now();
+  assert.match(reply(),notice);
+  const elapsed=performance.now()-at;
+  console.log('popup-fixture-ms',expected,Math.ceil(dispatch),Math.ceil(elapsed));
+  assert.ok(Math.max(dispatch,elapsed)<3000);
+  const after=status();
+  assert.equal(after.observation.nativeChoice?.state,expected);
+  assert.ok(q.title.endsWith(' Review '+after.observation.nativeChoice.reference));
+  assert.doesNotMatch(reply(),notice);
+  assert.deepEqual(status().daily,after.daily);
+  return after;
 }
 
 // Invoke the installed commands only in an isolated, signed-out fixture. The
@@ -54,6 +89,9 @@ export async function rehearseKit({observe,data,call,invoke}){
   const before=status();
   assert.equal(before.settings.creditStep,5);
   assert.equal(before.daily.status,'disabled');
+  const receipt=rehearsePopup({call,invoke});
+  assert.deepEqual(receipt.daily,before.daily);
+  assert.deepEqual(receipt.settings,before.settings);
   const p=JSON.parse(call('preview-test','gap'));
   assert.match(invoke('UserPromptSubmit',p.confirmation+'\r\n'),/Test armed/);
   assert.doesNotMatch(invoke('PostToolUse','','kit-peer-project'),/SYNTHETIC/);

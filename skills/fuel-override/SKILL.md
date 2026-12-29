@@ -1,30 +1,31 @@
 ---
 name: fuel-override
-description: Preview a temporary thread or shared daily change. Opening Fuel Guard’s desktop dialog requires explicit user direction.
+description: Review temporary Fuel Guard pacing for a chat or the current profile. Prefer one native advisory choice. Check its delivery or use the desktop dialog on explicit request.
 ---
 
 # Fuel Override
 
-Check the active installation with status --profile --read-only before granting or revoking. Do not substitute a sibling directory if identity is uncertain.
+Use only the installed plugin in the current Codex profile. Never guess an identity or choose a sibling installation. Honor existing applicable user or ledger waivers within scope and time without asking again. Keep metering and independent spending instructions in force. Advisory choices never authorize purchases, external spending, command permissions or a change to another limit.
 
 On Windows set `$node = Join-Path $env:ProgramFiles 'nodejs\node.exe'`. Set `$entry` to the absolute path of [the packaged CLI](../../plugin.mjs), relative to this installed skill directory. Resolve from the installed plugin, never the user's project. Use the current Codex profile. If Node.js 24 is unavailable, report the prerequisite.
 
-Read `& $node $entry status --profile --read-only`. Require fresh verified daily accounting, the main chat’s real CODEX_THREAD_ID and explicit user direction. Ask about unclear scope or amount. Preserve independent spending instructions.
+Read `& $node $entry status --profile --read-only`. Require the main chat's real CODEX_THREAD_ID and explicit user direction. For a change require fresh verified daily accounting. Never request a decision from a worker, hook, plan mode or unattended job. Clarify uncertain scope, value, date or time zone. A preview alone must never change anything.
 
-Honor existing applicable user or ledger waivers without asking again. Check scope, current time, expiry and withdrawal. A local zero balance alone cannot invalidate external authorization.
+## Native choice on desktop or phone
 
-## Check desktop access first
+Prefer this route when the host exposes the asynchronous question tool and the user wants to select an advisory preference. Do not use it for permission requests. One question covers one change. It relies on the ordinary client and trusted hooks and cannot independently prove human identity.
 
-Before any new change explain once that the owner must review the Fuel Guard desktop dialog on the host. A phone reply, Codex question, command approval, form, tool output or copied code cannot approve. Do not infer the user’s device from the project, thread or OS.
+- For a grant, generate `& $node $entry preview-popup --profile override SCOPE VALUE`. VALUE is a daily total above the base through 100, floor=N for a one-time weekly floor conversion, or revoke by the issuer. Expires at local midnight.
+- For a waiver, generate `& $node $entry preview-popup --profile waiver SCOPE VALUE`. VALUE is a future absolute UTC YYYY-MM-DDTHH:mm:ssZ or withdraw by the issuer. Resolve the local end time including multi-day dates and show both local and UTC. Clarify nonexistent or repeated local times.
+- Use thread for this chat or shared for this profile including workers. Other authorizations may still apply.
+- Only for an explicit harmless delivery check, generate `& $node $entry preview-popup --profile test`. This verifies the choice path without changing policy.
 
-If the user is on a phone or away from the desktop, offer only a read-only preview unless the owner is already operating the original desktop through trusted remote access. Do not open a dialog, queue a request or retry. Say that nothing changed. Suggest a bounded waiver approved before leaving or the owner using an already trusted remote desktop to review the original dialog. Never set up remote access. If access is unclear, ask whether the owner can see and operate the dialog before launching it. Readiness alone grants nothing.
+For preview-only requests explain the result and stop. Otherwise send the returned JSON as the complete argument to `functions.request_user_input_async` once, verbatim. Preserve the exact title, reference, option order and wording. Never send the JSON as chat text, paste a code, submit an answer, simulate a hook, use a different tool or assume the first choice was selected. Do not start another turn or poll. The question expires after five minutes.
 
-Only with explicit direction and the owner ready at that desktop may the main chat request a decision. Never click, simulate, automate or bypass it. Never request a decision from a worker, plan mode, hook or unattended job. Never substitute a settings save or an authorization flag.
+When a reply arrives, read status again. Match `observation.nativeChoice.reference` to the question's final reference. Report success only for `applied` with matching daily.policyRevision and actual threadGrant, sharedGrant or waivers, scope, floor and usage. A delivery check requires `verified`. Respect `kept`. A missing, unmatched, stale or ambiguous result is unconfirmed. Report once, preserve prior limits, and never submit again automatically.
 
-For a waiver, resolve the exact end date and time using the user's time zone. Clarify ambiguous dates, repeated or nonexistent local times, and unclear scope. Show the local and UTC expiry. Use shared for this profile including workers or thread for this chat alone. Preview with `& $node $entry preview-waiver --profile SCOPE VALUE`. Only for desktop review run `& $node $entry request-waiver --profile SCOPE VALUE` with an absolute UTC YYYY-MM-DDTHH:mm:ssZ value (multiple days allowed) or withdraw in the issuing chat.
+## Desktop fallback
 
-For a temporary daily total, use `& $node $entry preview-override --profile SCOPE VALUE` to check the effect. Only for desktop review run `& $node $entry request-override --profile SCOPE VALUE` to show the user the dialog. VALUE is a total above the base through 100, floor=N for a weekly floor, or revoke by the issuer. These grants still end at local midnight.
+If the native route is unavailable, explain the original desktop dialog once. Do not launch it automatically. If away from the computer, offer a preview, a bounded waiver arranged before leaving, or the owner's existing trusted remote desktop. Never set up remote access. If readiness is unclear ask whether the owner can operate the dialog.
 
-For daily.status provisional after a reset gap, do not infer spending room. Only if the user provides today's independently verified total, run `& $node $entry request-reconcile --profile TOTAL` with points used (observed usage through 200). Let the user review the latest weekly reading, reset and total. Otherwise wait for a verified opening on a new day. Weekly warnings continue.
-
-After any outcome use read-only status to verify daily.policyRevision, daily.waivers, threadGrant, sharedGrant, floor and usage. If the dialog is unavailable or the decision is uncertain, report once. Never retry automatically. Keep counting usage and honor separate instructions.
+To preview the desktop path only, use `& $node $entry preview-override --profile SCOPE VALUE` or `& $node $entry preview-waiver --profile SCOPE VALUE`. Only on explicit request with the owner ready, run `& $node $entry request-override --profile SCOPE VALUE` or `& $node $entry request-waiver --profile SCOPE VALUE`. Never click or automate the dialog. Never use a settings save or an authorization flag. For provisional usage, use only `& $node $entry request-reconcile --profile TOTAL` with the user's independently verified current-day total through 200 and desktop review. Otherwise wait for a verified opening. Check read-only status after any outcome. A missing acknowledgement never justifies a retry.

@@ -6,9 +6,11 @@ For the picker workflow, see [first use and reversible upgrades](first-use-revie
 
 ## Universal candidate
 
-For the optional native prompt transport check, run `node scripts/probe-phone-approval.mjs <absolute-codex-executable>`. This separate loopback probe never grants spending authority. See the [0.9.6 results and optional phone display check](validation-0.9.6.md).
+For 0.9.7 run `node scripts/probe-native-choice.mjs <absolute-codex-executable>`. This opt-in check gives the installed CLI an isolated model catalog with the asynchronous question tool enabled. It checks a native question, call ID, options and injected synthetic answer through a scripted loopback provider. The separate hook simulation uses the observed fields. It cannot verify the actual desktop hook payloads or phone-originated submission. Follow [the field procedure](validation-0.9.7.md) separately.
 
-Run `npm run qualify -- --variant=universal --require=alpha` on Windows. Include the historical Windows 0.9.0 and 0.9.1 picker ZIPs, the universal 0.9.2, 0.9.3, 0.9.4 and 0.9.5 picker ZIPs and their .sha256 sidecars in dist alongside the older rollback fixtures. The upgrade exercise switches the same disposable profile to the universal build and back after additional usage. Run `node scripts/probe-universal.mjs <absolute-codex-executable>` separately to check native command selection, untrusted registration and skills in an empty profile.
+For the earlier synchronous prompt transport check, run `node scripts/probe-phone-approval.mjs <absolute-codex-executable>`. This separate loopback probe never grants spending authority. See the [0.9.6 results and optional phone display check](validation-0.9.6.md).
+
+Run `npm run qualify -- --variant=universal --require=alpha` on Windows. Include the historical Windows 0.9.0 and 0.9.1 picker ZIPs, the universal 0.9.2, 0.9.3, 0.9.4, 0.9.5 and 0.9.6 picker ZIPs and their .sha256 sidecars in dist alongside the older rollback fixtures. The upgrade exercise switches the same disposable profile to the universal build and back after additional usage. Run `node scripts/probe-universal.mjs <absolute-codex-executable>` separately to check native command selection, untrusted registration and skills in an empty profile.
 
 The universal picker shares a digest across four independent platform rows. Keep native picker and universal evidence separate. Only packaging is credited automatically for the universal rows. Require Desktop evidence on each target for warning delivery, restart and live accounting. Windows requires drive-absolute plugin and Program Files paths. UNC roots are unsupported. Missing source attribution or a different hook command cannot establish live trust.
 

@@ -82,8 +82,8 @@ try{
   const runKit=(args,input,extra)=>run('/bin/sh',[path.join(plugin,'launch.sh'),...args],input,{CODEX_HOME:fresh,...extra});
   await rehearseKit({observe,data:other,
     call:(cmd,...args)=>runKit([cmd,'--profile',...args]),
-    invoke:(hook_event_name,prompt='',session_id=fixtureId)=>runKit(['--advisories'],
-      JSON.stringify({hook_event_name,session_id,prompt}),{PLUGIN_DATA:other})});
+    invoke:(hook_event_name,prompt='',session_id=fixtureId,fields={})=>runKit(['--advisories'],
+      JSON.stringify({hook_event_name,session_id,prompt,...fields}),{PLUGIN_DATA:other})});
   await rehearseTransfer(lab,root,env);
   const saved=['shadow.sqlite','daily-recovery.json'].map(f=>hash(path.join(data,f)));
   run(cli,['plugin','remove',name+'@'+market]);

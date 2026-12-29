@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 
 const plugin='plugins/fuel-guard-preview/';
-const modules=['plugin','worker','forecast','reliability','confirmation','approval','handoff','snapshot','allowance','settings','recovery','diagnostics','core','credits','discovery','protocol'];
+const modules=['plugin','worker','forecast','reliability','confirmation','native-choice','approval','handoff','snapshot','allowance','settings','recovery','diagnostics','core','credits','discovery','protocol'];
 const approved=new Set([
   '.agents/plugins/marketplace.json','README.md','PRIVACY.md','NOTICES.md',
   ...['settings','diagnostics','compatibility','distribution','device-handoff'].map(x=>'docs/'+x+'.md'),
@@ -85,7 +85,7 @@ export function audit(dir,options){
     hashes.set(name,createHash('sha256').update(data).digest('hex'));
   }
   for(const file of approved){
-    if((file===plugin+'forecast.mjs'||file===plugin+'worker.mjs')&&(options?.legacy076||options?.legacy080||['0.8.4','0.8.6'].includes(options?.prior))){
+    if((file===plugin+'forecast.mjs'||file===plugin+'worker.mjs'||file===plugin+'native-choice.mjs')&&(options?.legacy076||options?.legacy080||['0.8.4','0.8.6'].includes(options?.prior))){
       const prior=options.legacy076?'0.7.6':options.legacy080?'0.8.0':options.prior;
       const manifest=JSON.parse(fs.readFileSync(path.join(dir,plugin,'.codex-plugin/plugin.json')));
       if(manifest.version!==prior||hashes.has(file))throw Error('Unexpected newer module in rollback package');

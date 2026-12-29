@@ -72,5 +72,14 @@
   "legacy-cache-marker": "older cache with a late write marker",
   "credit-edit-weekly": "credit-only invalidation cannot postpone",
   "doctor-transient-lock": "doctor retries one brief SQLite lock",
-  "writer-spin": "a held WAL writer must time out without spinning"
+  "writer-spin": "a held WAL writer must time out without spinning",
+  "native-consume-once": "native choices are single use",
+  "native-provenance": "native pairing ignores workers",
+  "native-structured-reply": "native malformed, generic",
+  "native-invalidated": "native restart, expiry",
+  "native-stale-dispatch": "native delayed answers",
+  "native-ack-loss": "native receipt survives",
+  "native-contention": "native competing writers",
+  "native-calendar": "native consumption rechecks",
+  "native-privacy": "native delivery check correlates"
 }

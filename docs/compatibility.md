@@ -2,9 +2,9 @@
 
 ## Phone requests
 
-From 0.9.6, Fuel Override can show a [read-only proposal](settings.md#using-a-phone). Native phone approval is unsupported for iOS and Android on every host. A paired client, ordinary message, permission decision or multiple-choice answer cannot authorize a Fuel Guard override. The owner must review the host desktop dialog.
+In 0.9.7, Fuel Override prefers a [native advisory choice](settings.md#using-a-phone) for temporary changes on a host that offers `request_user_input_async`. Windows Desktop and a phone both displayed clickable options in one chat with 0.9.5 installed. Neither an OS-wide mobile qualification nor a packaged 0.9.7 round trip follows from that check. The exact tool and reply formats are client-dependent. Decline or a missing match leaves the current setting intact. Desktop review remains available.
 
-In an isolated Windows test with CLI 0.180.0-alpha.5.1, default mode listed the question tool but rejected its use. Plan mode accepted an answer from a scripted test client. Both an answered question and an interrupted question produced a resolved notification. The plugin has no documented way to verify the human origin of these events. No physical phone was tested.
+In the separate 0.9.6 isolated Windows test with CLI 0.180.0-alpha.5.1, default mode listed the synchronous question tool but rejected its use. Plan mode accepted an answer from a scripted test client. Both an answered question and an interrupted question produced a resolved notification. The plugin has no documented way to verify the human origin of these events. That earlier experiment did not exercise a phone.
 
 ## 0.7.11 runtime policy
 
