@@ -205,6 +205,7 @@ export function shareReport(r){
 
 export function nextAction({hooks,health,reason,recovery,daily,installation}){
   if(recovery==='conflict')return 'Preserve both ledger files and reconcile the conflicting records before editing settings.';
+  if(reason==='refresh-pending')return 'First quota read in progress. Recheck after the hook finishes.';
   if(health==='storage-unavailable')return reason==='busy'?'Retry after concurrent writes finish.':'Check profile storage access in a local terminal. Preserve the existing ledger.';
   if(hooks?.otherEnabled?.length)return 'Disable duplicate Fuel Guard registrations and check the active source.';
   if(hooks?.reason==='codex-not-found'||reason==='codex-not-found')return 'Check the Codex executable against the platform prerequisites.';

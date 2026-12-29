@@ -138,6 +138,11 @@ A stale profile SHALL elect one bounded account reader without holding the accou
 - **WHEN** a reader dies, stalls or loses its reservation
 - **THEN** a later eligible hook can take over within a bounded interval and a displaced owner cannot publish, acknowledge or clear the replacement
 
+#### Scenario: Windows recovery handoff
+- **WHEN** a peer sees an expired reservation or a busy schema while the receipt transaction is still writing
+- **THEN** it MUST check with the writer before opening the recovery file
+- **AND** a missing or changed recovery copy MUST trigger full validation under lock before using any balance
+
 #### Scenario: Slow storage and observation deadlines
 - **WHEN** 48 hooks share a slow refresh with 5,000 retained sessions
 - **THEN** the existing burst gate requires one refresh and one warning per eligible recipient within the original deadlines

@@ -206,7 +206,8 @@ function writerWake(dir){
   return {wait,close};
 }
 
-async function acquire(db,end,dir){
+async function acquire(db,end,dir,stats){
+  const began=performance.now();
   db.exec('PRAGMA busy_timeout=0');
   let wal=false,attempt=0,retry;
   try{
@@ -229,11 +230,20 @@ async function acquire(db,end,dir){
         const left=remaining(end);
         if(left<=1)break;
         retry??=writerWake(dir);
-        const backoff=Math.min(attempt*2,left>850?48:5,left);
-        await retry.wait(1+(process.pid+attempt*7)%backoff,attempt);
+        // Avoid a synchronized Windows retry burst after publication. Let
+        // earlier arrivals retry more often as their deadlines approach.
+        const win=process.platform==='win32';
+        const backoff=win?Math.min(attempt*3,left>450?44:left>250?13:5,left):
+          Math.min(attempt*2,left>850?48:5,left);
+        const slot=win?process.pid>>>2:process.pid;
+        await retry.wait(1+(slot+attempt*7)%backoff,attempt);
       }
     }
-  }finally{retry?.close();}
+  }finally{
+    stats.busyRetries+=attempt;
+    stats.writerWaitMs+=performance.now()-began;
+    retry?.close();
+  }
   throw Error(attempt?'lock-timeout':'budget-exhausted');
 }
 
@@ -247,7 +257,7 @@ function occupied(row){
   return left>0&&left<=leaseMs;
 }
 
-async function enter(db,end,dir){
+async function enter(db,end,dir,stats){
   db.exec('PRAGMA busy_timeout=0');
   let current;
   try{
@@ -257,37 +267,62 @@ async function enter(db,end,dir){
     if((e.errcode&255)!==5)throw e;
   }
   for(;;){
+    let deferCopy=false;
     // Watch without a transaction. A notification is only a hint. The
     // authoritative check is always repeated under BEGIN IMMEDIATE.
     if(current){
-      const wake=writerWake(dir);
+      const wake=writerWake(dir),began=performance.now();
+      stats.step='wait';
       try{
-        for(let i=1;occupied(current.get());i++){
+        let row;
+        for(let i=1;occupied(row=current.get());i++){
           const left=remaining(end);
           if(left<=1)throw Error('refresh-wait');
           await wake.wait(Math.min(left,Math.min(i*8,55)+(process.pid>>>2)%13),i);
         }
+        // An expired reservation may still be visible while its owner
+        // commits a receipt. Opening a Windows file handle at this point
+        // can deny that writer's atomic replacement, even after output.
+        deferCopy=!!row;
       }catch(e){
         // WAL recovery or a schema change can race the speculative read.
         // Defer BUSY to the bounded writer acquisition below.
         if((e.errcode&255)!==5)throw e;
-      }finally{wake.close();}
+        deferCopy=true;
+      }finally{stats.refreshWaitMs+=performance.now()-began;wake.close();}
+      stats.step='entry';
     }
-    const prepared=prepareRecovery(dir);
-    await acquire(db,end,dir);
+    // With an unknown schema (including BUSY during recovery), do the
+    // first full check under the writer. Never speculate about ownership.
+    const prepared=current&&!deferCopy?prepareRecovery(dir):undefined;
+    await acquire(db,end,dir,stats);
     if(!current){
       db.exec('CREATE TABLE IF NOT EXISTS refresh(id INTEGER PRIMARY KEY,owner TEXT,expires INTEGER)');
       current=db.prepare('SELECT expires FROM refresh WHERE id=1');
     }
-    if(!occupied(current.get()))return prepared;
+    const owner=current.get();
+    if(!owner&&!deferCopy)return prepared;
+    if(owner&&!occupied(owner)){
+      // Only the writer can retire an expired owner. Validate the copy
+      // under that lock on takeover, including a still-fresh cache hit.
+      db.exec('DELETE FROM refresh WHERE id=1');
+      return;
+    }
+    // On a completed handoff, preflight outside the writer as usual.
     db.exec('ROLLBACK');
   }
 }
 
-function reserve(db){
+function commit(db,stats){
+  const start=performance.now();
+  try{db.exec('COMMIT');}
+  finally{stats.commitMs+=performance.now()-start;}
+}
+
+function reserve(db,stats){
   const token=randomBytes(16).toString('hex');
   db.prepare('INSERT OR REPLACE INTO refresh VALUES(1,?,?)').run(token,Date.now()+leaseMs);
-  db.exec('COMMIT');
+  commit(db,stats);
   return token;
 }
 
@@ -372,7 +407,7 @@ function monitoring(record,state,now,name){
 // A missing or locked database cannot store a delivery receipt. Use an
 // exclusive, recipient-specific marker when the hook directory still works.
 const outageFile=(dir,id)=>path.join(dir,'storage-'+fingerprint(id)+'.notice');
-async function storageAlert(dir,id,name,deliver,end){
+async function storageAlert(dir,id,name,deliver,end,reason){
   const marker=outageFile(dir,id);
   let claimed=false;
   try{fs.writeFileSync(marker,'1',{flag:'wx'});claimed=true;}
@@ -381,13 +416,15 @@ async function storageAlert(dir,id,name,deliver,end){
     if(e.code==='EEXIST'||name!=='SessionStart')return;
   }
   try{
+    const issue=reason==='lock-timeout'?'Database busy':reason==='budget-exhausted'?
+      'Hook deadline reached':'Storage unavailable';
     await outputWithinBudget(deliver,{hookSpecificOutput:{hookEventName:name,
-      additionalContext:'[FUEL GUARD] Storage unavailable. Verify the shared ledger before spending.'}},end);
+      additionalContext:'[FUEL GUARD] '+issue+'. Verify the shared ledger before spending.'}},end);
   }catch{if(claimed)try{fs.unlinkSync(marker);}catch{}}
 }
 
 export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
-  now=Date.now,budget=2200,deliver,initialize=false,active}={}){
+  now=Date.now,budget=2200,deliver,initialize=false,active,measure}={}){
   const start=performance.now(),end=start+budget;
   if(!events.includes(event?.hook_event_name))return;
   if(!dir||!path.isAbsolute(dir)){
@@ -397,7 +434,9 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         additionalContext:'[FUEL GUARD] Plugin data path missing. Check the installation.'}},end);
     throw Error('Plugin data unavailable');
   }
-  let db,token,identity,attempted=false,phase='storage';
+  const stats={step:'entry',busyRetries:0,writerWaitMs:0,refreshWaitMs:0,commitMs:0};
+  const sampleTiming=()=>({...stats,hookMs:performance.now()-start,remainingMs:remaining(end)});
+  let db,token,identity,pendingMetric,attempted=false,phase='storage';
   try{
     phase='identity';
     identity=hookIdentity(event);
@@ -410,14 +449,14 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     fs.mkdirSync(dir,{recursive:true});
     db=new DatabaseSync(database(dir));
     const writerEnd=deliver&&budget>=1000?end-45:end;
-    let saved,record,guard,saveRecipient,t,cacheAt;
+    let saved,record,guard,saveRecipient,t,cacheAt,prepared;
     // Across processes the wall clock may step back by a timer tick.
     // Re-read it once within budget. Never accept a future sample or move
     // a reset, local-day boundary or deadline to make a cache hit.
     // The invalidation marker is separate from the successful sample's
     // timestamp. Older caches could stamp it after a reset or midnight.
     for(let pass=0;;pass++){
-      const prepared=await enter(db,writerEnd,dir);
+      prepared=await enter(db,writerEnd,dir,stats);
       ({saved,record,guard}=loadCache(db,dir,now,prepared));
       t=now();
       cacheAt=record.at&&(record.failed?record.at:guard.state.lastSample);
@@ -437,7 +476,8 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       localDay(t)===localDay(cacheAt)&&!!record.plan;
     if(!cached){
       const {lastSample,account}=guard.state;
-      token=reserve(db);
+      token=reserve(db,stats);
+      stats.step='read';
       const timing=startTiming(dir,t)??{};
       let attemptedRead=false,raw,observed,readError;
       const refreshStart=performance.now();
@@ -452,18 +492,14 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       }catch(e){readError=e||Error('quota-read');}
       const elapsedMs=performance.now()-refreshStart;
       if(!attemptedRead)throw Error('budget-exhausted');
-      await acquire(db,end,dir);
-      // Keep waiters off the recovery file until the first receipt is
-      // flushed. After observation commit a crash can delay them by at
-      // most 100 ms. The quota read has already finished at this point.
-      const wall=Date.now();
-      const owned=db.prepare(`UPDATE refresh SET expires=min(expires,?)
-        WHERE id=1 AND owner=? AND expires>? AND expires<=?`)
-        .run(wall+100,token,wall,wall+leaseMs).changes===1;
+      pendingMetric={elapsedMs,timing};
+      stats.step='publish';
+      await acquire(db,end,dir,stats);
+      const owned=occupied(db.prepare('SELECT expires FROM refresh WHERE id=1 AND owner=?').get(token));
       if(!owned)throw Error('refresh-superseded');
       // Policy changes and recovery may have committed during the RPC.
       // Merge only into the latest ledger and re-evaluate its thresholds.
-      ({saved,record,guard}=loadCache(db,dir,now));
+      ({saved,record,guard}=loadCache(db,dir,now,prepared));
       if(guard.state.lastSample!==lastSample||guard.state.account!==account)
         throw Error('refresh-superseded');
       saveRecipient=sessionStore(db,guard.state,id,saved?.migrate);
@@ -491,7 +527,9 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       record.plan??={type:'unknown',family:'unknown',weeklyOnly:false};
       const reason=record.failed?record.readerError:
         !covered(record,guard.state,record.at)?'coverage':null;
-      if(!recordMetric(dir,record.at,{reason,elapsedMs,timing})){
+      const recorded=recordMetric(dir,record.at,{reason,...pendingMetric,hook:sampleTiming()});
+      pendingMetric=undefined;
+      if(!recorded){
         record.metricsMissed=(record.metricsMissed??0)+1;
         const date=localDay(record.at);
         const rows=record.missedByBuild??=[];
@@ -550,11 +588,17 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       record.state=state;
       if(record.day)checkpointDay(dir,record,row=>put.run(JSON.stringify(row)),{end});
       else put.run(JSON.stringify(record));
-      db.exec('COMMIT');
+      // Start the short receipt guard after migration and recovery work.
+      // It never extends the reader lease. A crash after this publication
+      // can delay peers by at most another 100 ms.
+      if(token)db.prepare('UPDATE refresh SET expires=min(expires,?) WHERE id=1 AND owner=?')
+        .run(Date.now()+100,token);
+      commit(db,stats);
+      stats.step='receipt';
 
       // Another hook may have advanced the account, policy or recipient
       // between transactions. Recompute advice under the new writer lock.
-      await acquire(db,end,dir);
+      await acquire(db,end,dir,stats);
       record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
       restoreDay(dir,record);
       guard=new Guard(record.state,settings(record.day));
@@ -675,16 +719,22 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     // Stage the database write before output. Failed output still rolls back.
     if(deliver&&advice.length){
       attempted=true;
+      stats.step='output';
       phase='output';
       await outputWithinBudget(deliver,{hookSpecificOutput:{
         hookEventName:name,additionalContext:advice.join('\n')}},end);
       phase='storage';
     }
+    stats.step='commit';
     const prior=record.recoveryDigest;
     // Include the successful daily receipt in the newly written recovery copy.
     checkpointDay(dir,record,undefined,{flushReceipt,end});
     if(prior!==record.recoveryDigest)put.run(JSON.stringify({...record,state}));
-    db.exec('COMMIT');
+    commit(db,stats);
+    // A durable receipt is final, even if a blocking flush ran over budget.
+    // Count the overrun separately without retrying or refunding the output.
+    if(performance.now()>end)recordMetric(dir,now(),{
+      reason:attempted?'post-output-overrun':'commit-overrun',hook:sampleTiming()});
     if(storageDown)try{fs.unlinkSync(marker);}catch{}
     return {unavailable:record.failed,advice};
   }catch(e){
@@ -692,11 +742,15 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const reason=phase==='storage'&&['lock-timeout','budget-exhausted','refresh-wait','refresh-superseded'].includes(e.message)?e.message:phase;
     if(reason!=='refresh-superseded')failure(dir,reason,start);
     db?.close();db=null;
-    if(reason!=='identity')recordMetric(dir,now(),{reason});
+    if(reason!=='identity')recordMetric(dir,now(),{reason,...pendingMetric,hook:sampleTiming()});
     if(phase==='storage'&&reason!=='refresh-superseded'&&reason!=='refresh-wait'&&identity&&deliver&&!attempted&&remaining(end)>0)
-      await storageAlert(dir,identity.id,event.hook_event_name,deliver,end);
+      await storageAlert(dir,identity.id,event.hook_event_name,deliver,end,reason);
     throw e;
-  }finally{db?.close();}
+  }finally{
+    db?.close();
+    // In-process test harness only. Hook payloads cannot request timing output.
+    if(measure)Object.assign(measure,sampleTiming());
+  }
 }
 
 // Reuse the existing policy transaction. Preview and export use a stable private
@@ -844,7 +898,18 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
     db=new DatabaseSync(database(dir),{readOnly:true});
     // Pin cache, recipient counts and trace to one WAL snapshot until close.
     db.exec('BEGIN');
-    const record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
+    const cached=db.prepare('SELECT body FROM cache WHERE id=1').get();
+    if(!cached){
+      // The first reservation creates the table before publishing any quota.
+      // Never describe that interval as corruption or assume a fresh budget.
+      if(fs.existsSync(path.join(dir,'daily-recovery.json')))
+        return {...result,health:'unavailable',recovery:'awaiting-hook',daily:{status:'unknown',left:null}};
+      if(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='refresh'").get()&&
+         occupied(db.prepare('SELECT expires FROM refresh WHERE id=1').get()))
+        return {...result,reason:'refresh-pending'};
+      return {...result,health:'unavailable',reason:'missing-reading'};
+    }
+    const record=JSON.parse(cached.body);
     const {state,last,counts,history,failed,plan}=record;
     try{
       const hadDay=!!record.day;

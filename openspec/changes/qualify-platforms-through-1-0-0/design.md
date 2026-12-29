@@ -95,6 +95,8 @@ Reserve one refresh per local store in a short transaction. Release the accounti
 
 Keep the 2,200 ms internal and 3,000 ms host limits, single-reader behavior, output rollback, durable accounting and existing approval semantics. Minimize serialized work during bursts. A stalled disk can outlast any fixed budget. Test recovery at the next eligible boundary under overload and never classify deferred output as on-time success. Measure writer wait, refresh wait, commit and deadline failures with allowlisted, bounded diagnostics. Preserve the existing opt-in for detailed local timing.
 
+A repeated Windows stress run exposed a second race. Peers with an expired reservation could pre-open the recovery copy while its owner was still committing a daily receipt. Require a writer check before opening a copy when ownership is expired or uncertain. Start the short receipt guard after migration and initial checkpoint work, bounded by the original reservation. Verify a prepared copy against current accounting and file identity under lock. A missing, changed or unverified copy follows full recovery validation.
+
 ### 1.0.0 — Release only the qualified subset
 
 Freeze one reviewed source revision and immutable assets. Emit the support matrix in the release notes, kits and diagnostics. A stable release needs at least one approved stable target. Keep other artifacts on explicitly separate prereleases. Publish only on a separate user instruction. Revoke affected eligibility immediately when evidence is invalidated and retain a known-good rollback path.

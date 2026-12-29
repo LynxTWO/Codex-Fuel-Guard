@@ -240,6 +240,9 @@ test('missing identity on recovery withholds grants until the original account i
 test('recovery preflight rejects a different file published before the writer lock',async t=>{
   const {init,db,copy,change,send,report}=fixture(t);
   await init();
+  // Keep this a cache hit. A second read after the provider returns
+  // would otherwise catch the mismatch and mask a broken preflight.
+  await send(62);
   change({limit:22});
   const stale=fs.readFileSync(copy);
   change({revoke:true});
@@ -253,7 +256,7 @@ test('recovery preflight rejects a different file published before the writer lo
     }
     return original.call(this,sql,...args);
   });
-  await assert.rejects(send(60),/Daily recovery conflict/);
+  await assert.rejects(send(60,root,{read:()=>assert.fail('cache hit required')}),/Daily recovery conflict/);
   assert.ok(replaced);
   assert.equal(report().daily.left,null);
 });
@@ -261,6 +264,7 @@ test('recovery preflight rejects a different file published before the writer lo
 test('recovery preflight is optional and a missing file is rebuilt under lock',async t=>{
   const {init,db,copy,send,report}=fixture(t);
   await init();
+  await send(60);
   const original=DatabaseSync.prototype.exec;
   let removed=false;
   t.mock.method(DatabaseSync.prototype,'exec',function(sql,...args){
@@ -270,7 +274,7 @@ test('recovery preflight is optional and a missing file is rebuilt under lock',a
     }
     return original.call(this,sql,...args);
   });
-  await send(60);
+  await send(60,root,{read:()=>assert.fail('cache hit required')});
   assert.ok(removed);
   assert.equal(report().daily.used,9);
   assert.equal(JSON.parse(fs.readFileSync(copy)).day.low,60);

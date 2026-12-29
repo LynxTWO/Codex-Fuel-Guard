@@ -179,3 +179,173 @@ test('refresh ownership survives failed output only as a committed reading and r
   assert.equal(f.out.length,1);
   assert.equal(reads,1);
 });
+
+test('refresh publish contention counts the read and separates writer wait from provider time',async t=>{
+  const f=await setup(t);
+  const {setDiagnostics,reliability}=await import('../src/reliability.mjs');
+  const db=new DatabaseSync(path.join(f.dir,'shadow.sqlite'));
+  const measure={};
+  setDiagnostics(f.dir,'on',base+16000);
+  try{
+    await assert.rejects(f.send(async(signal,timing)=>{
+      timing.stage='quota';
+      db.exec('BEGIN IMMEDIATE');
+      return sample(1);
+    },f.id,{budget:350,measure}),/lock-timeout/);
+  }finally{db.close();}
+  assert.equal(measure.step,'publish');
+  assert.ok(measure.busyRetries>0);
+  assert.ok(measure.writerWaitMs>0);
+  const stats=reliability(f.dir,base+16000,true);
+  assert.equal(stats.today.attempts,2);
+  assert.equal(stats.today.failures['lock-timeout'],1);
+  assert.equal(stats.today.failureStages.lock,1);
+  assert.equal(stats.today.failureStages.quota,undefined);
+  assert.equal(stats.today.failures['quota-timeout'],undefined);
+  const event=stats.events.at(-1);
+  assert.equal(event.hook.step,'publish');
+  assert.equal(event.hook.busyRetries,measure.busyRetries);
+  assert.ok(event.hook.writerWaitMs>event.ms);
+  assert.ok(event.hook.commitMs>=0);
+  assert.equal(f.report().daily.used,0);
+});
+
+test('late commit counts a post-output overrun once and never replays a committed warning',async t=>{
+  const f=await setup(t),raw=DatabaseSync.prototype.exec,clock=performance.now.bind(performance);
+  let sent=0,lag=0;
+  const timer=t.mock.method(performance,'now',()=>clock()+lag);
+  const sql=t.mock.method(DatabaseSync.prototype,'exec',function(query,...args){
+    const result=raw.call(this,query,...args);
+    if(sent&&query==='COMMIT'&&this.location()===path.join(f.dir,'shadow.sqlite'))lag=3000;
+    return result;
+  });
+  await f.send(async()=>sample(15),f.id,{deliver:async()=>{sent++;}});
+  timer.mock.restore();
+  sql.mock.restore();
+  const stats=f.report().reliability.today;
+  assert.equal(stats.failures['post-output-overrun'],1);
+  assert.equal(stats.attempts,2);
+  assert.equal(stats.successes,2);
+  await f.send(()=>assert.fail('fresh cached quota'),f.id,{deliver:async()=>{sent++;}});
+  assert.equal(sent,1);
+  assert.equal(f.report().daily.used,25);
+});
+
+test('refresh timing only stores bounded known fields during explicit diagnostics',async t=>{
+  const f=await setup(t);
+  const {recordMetric,setDiagnostics,reliability}=await import('../src/reliability.mjs');
+  const at=base+16000;
+  const hook={step:'sensitive',hookMs:Infinity,busyRetries:3,writerWaitMs:71,commitMs:-1,
+    refreshWaitMs:1e9,privateMessage:'sensitive',remainingMs:10};
+  recordMetric(f.dir,at,{reason:'refresh-wait',hook});
+  assert.equal(reliability(f.dir,at,true).events,undefined);
+  setDiagnostics(f.dir,'on',at);
+  recordMetric(f.dir,at,{reason:'refresh-wait',hook});
+  const stats=reliability(f.dir,at,true);
+  assert.deepEqual(stats.events.at(-1).hook,{busyRetries:3,writerWaitMs:71,
+    commitMs:0,refreshWaitMs:600000,remainingMs:10});
+  assert.equal(stats.today.failureStages.refresh,2);
+  assert.equal(stats.today.attempts,1);
+  assert.doesNotMatch(JSON.stringify(stats),/sensitive/);
+  assert.equal(reliability(f.dir,at+3600001,true).events,undefined);
+});
+
+test('first refresh is visible as pending without reporting a broken database or a balance',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fg-initial-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:4}));
+  const event={session_id:'first-owner',hook_event_name:'PostToolUse'};
+  let during;
+  await observe(event,{dir,initialize:true,now:()=>base,read:async()=>{
+    during=doctor(dir,base);
+    return sample(40);
+  }});
+  assert.equal(during.health,'unobserved');
+  assert.equal(during.reason,'refresh-pending');
+  assert.equal(during.daily,undefined);
+  assert.equal(doctor(dir,base).daily.baseline,40);
+});
+
+test('blocked receipt writers preserve each daily warning on the next eligible hook',async t=>{
+  const f=await setup(t);
+  await f.send(async()=>sample(25));
+  f.advance();
+  const peers=Array.from({length:8},(_,i)=>'receipt-peer-'+i);
+  let reads=0;
+  const send=who=>f.send(async()=>{reads++;return sample(1);},who,{budget:250});
+  const writer=new DatabaseSync(path.join(f.dir,'shadow.sqlite'));
+  try{
+    writer.exec('BEGIN IMMEDIATE');
+    const results=await Promise.allSettled(peers.map(send));
+    assert.deepEqual(results.map(r=>r.reason?.message),peers.map(()=>'lock-timeout'));
+  }finally{writer.close();}
+  const warned=()=>f.out.filter(([id,text])=>peers.includes(id)&&text.includes('Shared daily allowance 0 points left'))
+    .map(([id])=>id).sort();
+  assert.deepEqual(warned(),[]);
+  for(const round of [0,1]){
+    f.advance();
+    for(const id of peers)await send(id);
+    assert.deepEqual(warned(),peers);
+  }
+  assert.equal(reads,0);
+  assert.equal(f.report().daily.used,15);
+  assert.equal(f.sql(db=>db.prepare('PRAGMA integrity_check').get().integrity_check),'ok');
+});
+
+for(const busy of [false,true])test(busy?
+  'a busy schema probe defers opening recovery until the writer check':
+  'expired reservation keeps speculative file handles off an active receipt writer',async t=>{
+  const f=await setup(t),copy=path.join(f.dir,'daily-recovery.json');
+  await f.send(async()=>sample(25));
+  const writer=new DatabaseSync(path.join(f.dir,'shadow.sqlite'));
+  let probes=0;
+  const open=fs.openSync,prepare=DatabaseSync.prototype.prepare;
+  let injected=false;
+  if(busy)t.mock.method(DatabaseSync.prototype,'prepare',function(sql,...args){
+    if(!injected&&sql.includes("sqlite_schema WHERE name='refresh'")){
+      injected=true;
+      throw Object.assign(Error('simulated busy recovery'),{errcode:261});
+    }
+    return prepare.call(this,sql,...args);
+  });
+  t.mock.method(fs,'openSync',function(file,...args){
+    if(file===copy)probes++;
+    return open.call(this,file,...args);
+  });
+  try{
+    writer.exec("INSERT INTO refresh VALUES(1,'expired',0); BEGIN IMMEDIATE; DELETE FROM refresh");
+    // WAL readers see the expired reservation, never the uncommitted delete.
+    await assert.rejects(f.send(()=>assert.fail('cache is fresh'),'pending-receipt',{budget:140}),/lock-timeout/);
+    assert.equal(injected,busy);
+    assert.equal(probes,0);
+    writer.exec('COMMIT');
+  }finally{writer.close();}
+  await f.send(()=>assert.fail('cache is fresh'),'pending-receipt');
+  assert.ok(probes>0);
+  assert.equal(f.out.filter(([id,s])=>id==='pending-receipt'&&s.includes('0 points left')).length,1);
+});
+
+test('expired owner on a fresh cache is cleared without a second provider read',async t=>{
+  const f=await setup(t);
+  await f.send(async()=>sample(25));
+  f.sql(db=>db.exec("INSERT INTO refresh VALUES(1,'expired',0)"));
+  let calls=0;
+  await f.send(async()=>{calls++;return sample(12);},'fresh-peer');
+  assert.equal(calls,0);
+  assert.equal(f.sql(db=>db.prepare('SELECT count(*) AS n FROM refresh').get().n),0);
+  assert.equal(f.report().daily.used,15);
+});
+
+test('refresh rechecks account binding even when timestamps are unchanged',async t=>{
+  const f=await setup(t),owner=paused(f);
+  await owner.ready;
+  try{
+    f.sql(db=>db.exec("UPDATE cache SET body=json_set(body,'$.state.account','replacement') WHERE id=1"));
+  }finally{
+    owner.resume(sample(2));
+    await assert.rejects(owner.done,/refresh-superseded/);
+  }
+  assert.equal(f.out.length,0);
+  const state=f.sql(db=>JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body).state);
+  assert.equal(state.account,'replacement');
+  assert.equal(state.lastSample,base);
+});

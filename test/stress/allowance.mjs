@@ -42,9 +42,53 @@ function child(dir,args){
   });
 }
 
+// Only the disposable child is instrumented. Delay the actual recovery
+// read, including descriptor reads, never the provider or every SQL statement.
+function slowRecovery(dir){
+  const file=path.join(dir,'daily-recovery.json');
+  const read=fs.readFileSync,open=fs.openSync,close=fs.closeSync;
+  const fds=new Set();
+  let stalls=0;
+  fs.openSync=function(p,...args){
+    const fd=open.call(this,p,...args);
+    if(p===file)fds.add(fd);
+    return fd;
+  };
+  fs.closeSync=function(fd){
+    fds.delete(fd);
+    return close.call(this,fd);
+  };
+  fs.readFileSync=function(p,...args){
+    if(p===file||fds.has(p)){
+      stalls++;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,22);
+    }
+    return read.call(this,p,...args);
+  };
+  return ()=>stalls;
+}
+
+// Model a device that stalls on every final receipt commit. This is a
+// separate overload exercise. The two on-time fixtures below never accept
+// deferral as a successful warning.
+function slowCommit(dir,delivered){
+  const exec=DatabaseSync.prototype.exec;
+  let stalls=0;
+  DatabaseSync.prototype.exec=function(query,...args){
+    if(delivered.length&&query==='COMMIT'&&this.location()===file(dir)){
+      stalls++;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,22);
+    }
+    return exec.call(this,query,...args);
+  };
+  return ()=>stalls;
+}
+
 async function worker({id,n,at,action,delay=350}){
   const dir=process.env.PLUGIN_DATA;
   const delivered=[];
+  const measure={},stalls=action==='slow-copy'?slowRecovery(dir):
+    action==='overload'?slowCommit(dir,delivered):()=>0;
   const started=performance.now();let beforeRead=0;
   try{
     if(action==='checkpoint'){
@@ -65,7 +109,7 @@ async function worker({id,n,at,action,delay=350}){
     if(action==='override'){
       changeAllowance(dir,{date:'2026-12-13',scope:'thread',issuer:id,authorized:true,limit:20},at);
     }else{
-      await observe(hook(id),{dir,now:()=>at,read:async()=>{
+      await observe(hook(id),{dir,measure,now:()=>at,read:async()=>{
         beforeRead=Math.round(performance.now()-started);
         if(action==='crash')process.exit(23);
         fs.appendFileSync(path.join(dir,'reads'),'x');
@@ -77,9 +121,28 @@ async function worker({id,n,at,action,delay=350}){
         delivered.push(x.hookSpecificOutput.additionalContext);
       }});
     }
-    console.log(JSON.stringify({id,delivered,beforeRead,workerMs:Math.round(performance.now())}));
-  }catch(e){console.log(JSON.stringify({id,error:e.message}));}
+    measure.hookMs=performance.now()-started;
+    console.log(JSON.stringify({id,measure,stalls:stalls(),delivered,beforeRead,workerMs:Math.round(performance.now())}));
+  }catch(e){console.log(JSON.stringify({id,measure,stalls:stalls(),error:e.message,code:e.code,delivered,beforeRead,workerMs:Math.round(performance.now())}));}
 }
+// The release benchmark uses this same worker workload on both revisions.
+async function retainedBurst(t,name,delay=1400,cached=false){
+  const dir=temp(t);
+  await sample(dir,69,base);
+  const db=new DatabaseSync(file(dir));
+  try{
+    const rec=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
+    const g=new Guard(rec.state);
+    for(let i=1;i<5000;i++)g.attach('history-'+i,'plugin','hook',null,base);
+    db.prepare('UPDATE cache SET body=? WHERE id=1').run(JSON.stringify(rec));
+  }finally{db.close();}
+  const at=base+20000;
+  if(cached)await sample(dir,54,at);
+  const rows=await Promise.all(Array.from({length:48},(_,i)=>child(dir,{
+    id:'history-'+(i+1),n:54,at,delay,action:name})));
+  return {dir,at,rows};
+}
+
 if(process.argv[2]?.startsWith('{')){
   await worker(JSON.parse(process.argv[2]));
 }else{
@@ -304,31 +367,64 @@ test('calendar boundaries across UTC offsets, half-hour DST and repeated hours',
   }finally{process.env.TZ=original;}
 });
 
-test('5,000 retained sessions, 48 contenders and a slow refresh preserve all daily warnings',async t=>{
-  const dir=temp(t);
-  await sample(dir,69,base);
-  const db=new DatabaseSync(file(dir));
-  try{
-    const rec=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
-    const g=new Guard(rec.state);
-    for(let i=1;i<5000;i++)g.attach('history-'+i,'plugin','hook',null,base);
-    db.prepare('UPDATE cache SET body=? WHERE id=1').run(JSON.stringify(rec));
-  }finally{db.close();}
-  const at=base+20000;
-  const rows=await Promise.all(Array.from({length:48},(_,i)=>child(dir,{
-    id:'history-'+(i+1),n:54,at,delay:1400})));
+for(const [name,title] of Object.entries({
+  burst:'5,000 retained sessions, 48 contenders and a slow refresh preserve all daily warnings',
+  'slow-copy':'slow recovery copy with 48 contenders preserves single refresh and all warnings',
+  overload:'serial receipt overload preserves accounting and retries each deferred warning exactly once'
+}))test(title,async t=>{
+  const {dir,at,rows}=await retainedBurst(t,name);
   const times=rows.map(r=>r.ms).sort((a,b)=>a-b);
   const failed=rows.filter(r=>r.error);
   const report=doctor(dir,at);
-  console.log('burst-ms',times[23],times[45],times.at(-1),Math.max(...rows.map(r=>r.workerMs??0)),
-    failed.length,rows.filter(r=>r.delivered?.length===1).length,report.reliability?.today?.maxMs??0,
+  const peak=k=>Math.round(Math.max(...rows.map(r=>r.measure[k]??0)));
+  const count=reason=>failed.filter(r=>r.error===reason).length;
+  console.log(name+'-detail',peak('writerWaitMs'),peak('refreshWaitMs'),peak('commitMs'),
+    peak('busyRetries'),peak('hookMs'),count('refresh-wait'),count('budget-exhausted'),
+    count('output-timeout'),count('refresh-superseded'),rows.filter(r=>r.stalls>0).length);
+  console.log(name+'-ms',times[23],times[45],times.at(-1),Math.max(...rows.map(r=>r.workerMs??0)),
+    failed.length,rows.filter(r=>r.delivered?.length===1&&r.delivered[0].includes('0 points left')).length,report.reliability?.today?.maxMs??0,
     report.reliability?.today?.failures?.['quota-timeout']??0,failed.filter(r=>r.error==='lock-timeout').length,Math.max(...rows.map(r=>r.beforeRead??0)));
-  console.log({retained:5000,contenders:48,p95:times[45],max:times.at(-1),failures:failed.length,
-    reasons:[...new Set(failed.map(r=>r.error))]});
+  for(const {measure:m,code,error} of failed.slice(0,3)){
+    const reason=['lock-timeout','refresh-wait','budget-exhausted','refresh-superseded','output-timeout'].includes(error)?
+      error:['EPERM','EACCES','EBUSY','EIO','ERR_SQLITE_ERROR'].includes(code)?code:'other';
+    console.log(name+'-failure',m.step,reason,
+      ...[m.writerWaitMs,m.refreshWaitMs,m.commitMs,m.busyRetries,m.hookMs,m.remainingMs].map(Math.round));
+  }
   assert.equal(fs.readFileSync(path.join(dir,'reads'),'utf8'),'x');
-  assert.equal(doctor(dir,at).daily.left,0);
+  assert.equal(report.daily.left,0);
+  assert.equal(report.daily.used,15);
+  assert.equal(new Set(rows.map(r=>r.id)).size,48);
+  if(name==='overload'){
+    // A successful IPC write is not proof of model receipt. Here our stub
+    // records *all* writes, including any output from a failed transaction.
+    const warning=text=>text.includes('Shared daily allowance 0 points left');
+    const replay=[0,0];
+    let reads=0;
+    for(const row of rows){
+      if(row.error)assert.ok(['lock-timeout','budget-exhausted','refresh-wait','output-timeout'].includes(row.error));
+      assert.equal(row.delivered.filter(warning).length,row.error?0:1);
+      assert.equal(row.stalls,row.error?0:1);
+    }
+    assert.ok(failed.length<rows.length);
+    for(const round of [0,1])for(const row of rows){
+      const messages=[];
+      await observe(hook(row.id),{dir,now:()=>at+5000+round,read:async()=>{reads++;return raw(54);},
+        deliver:async m=>messages.push(m.hookSpecificOutput.additionalContext)});
+      const hits=messages.filter(warning).length;
+      assert.equal(hits,round===0&&row.error?1:0);
+      replay[round]+=hits;
+    }
+    assert.equal(reads,0);
+    assert.equal(doctor(dir,at+5001).daily.used,15);
+    assert.deepEqual(replay,[failed.length,0]);
+    const late=rows.filter(r=>!r.error&&(r.measure.hookMs>2200||r.ms>=3000));
+    console.log('overload-replay',failed.length,...replay,late.length);
+    return;
+  }
   assert.equal(failed.length,0);
-  assert.equal(rows.filter(r=>r.delivered.length===1).length,48);
+  assert.equal(rows.filter(r=>r.delivered.length===1&&r.delivered[0].includes('0 points left')).length,48);
+  assert.ok(rows.every(r=>r.measure.hookMs<=2200),'hook must finish within the internal budget');
+  if(name==='slow-copy')assert.ok(rows.every(r=>r.stalls>0),'all children must exercise delayed recovery reads');
   assert.ok(times.at(-1)<3000);
 });
 

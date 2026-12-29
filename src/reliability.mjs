@@ -12,7 +12,7 @@ function buildVersion(){
 export const version=buildVersion();
 const file=dir=>path.join(dir,'reliability.sqlite');
 const limits=[50,100,200,300,400,500,600,750,900,1100,1300,1500,1700,2000,2500,3000];
-const categories=['quota-timeout','quota-read','codex-not-found','clock-regression','coverage','lock-timeout','refresh-wait','refresh-superseded','budget-exhausted','output','storage'];
+const categories=['quota-timeout','quota-read','codex-not-found','clock-regression','coverage','lock-timeout','refresh-wait','refresh-superseded','budget-exhausted','output','storage','commit-overrun','post-output-overrun'];
 const stages=['discovery','connect','quota'];
 const hour=3600000;
 function open(dir,readOnly){
@@ -81,15 +81,30 @@ export function startTiming(dir,now){
 }
 const empty=()=>({attempts:0,successes:0,failures:{},recoveries:0,longestOutageMs:0,
   totalMs:0,maxMs:0,histogram:Array(limits.length+1).fill(0)});
-export function recordMetric(dir,now,{reason,elapsedMs,timing}){
+const failureStage={
+  'lock-timeout':'lock','budget-exhausted':'budget','refresh-wait':'refresh',
+  'refresh-superseded':'refresh','commit-overrun':'commit','post-output-overrun':'commit',
+  output:'output',storage:'storage'
+};
+
+function hookDetails(hook){
+  const details={};
+  if(['entry','wait','read','publish','receipt','output','commit'].includes(hook.step))details.step=hook.step;
+  for(const k of ['writerWaitMs','busyRetries','refreshWaitMs','commitMs','hookMs','remainingMs']){
+    if(Number.isFinite(hook[k]))details[k]=Math.max(0,Math.min(600000,Math.round(hook[k])));
+  }
+  return details;
+}
+
+export function recordMetric(dir,now,{reason,elapsedMs,timing,hook}){
   try{
     return change(dir,now,data=>{
       const day=data.days[localDay(now)]??=empty();
       if(reason&&!categories.includes(reason))reason='quota-read';
       if(reason)day.failures[reason]=(day.failures[reason]??0)+1;
       if(reason){
-        const stage=stages.includes(timing?.stage)?timing.stage:
-          reason==='lock-timeout'?'lock':reason==='output'?'output':reason==='storage'?'storage':'unknown';
+        // A completed provider stage must not mask a later writer timeout.
+        const stage=failureStage[reason]??(stages.includes(timing?.stage)?timing.stage:'unknown');
         day.failureStages??={};
         day.failureStages[stage]=(day.failureStages[stage]??0)+1;
       }
@@ -122,6 +137,7 @@ export function recordMetric(dir,now,{reason,elapsedMs,timing}){
           if(stages.includes(timing.stage))event.stage=timing.stage;
           for(const key of stages)if(Number.isFinite(timing[key]))event[key]=Math.round(timing[key]);
         }
+        if(hook)event.hook=hookDetails(hook);
         data.events.push(event);
         data.events=data.events.slice(-100);
       }

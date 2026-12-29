@@ -24,7 +24,9 @@ Only an explicit local terminal command exports a private FG1 line. The encoded 
 
 The plugin stores up to 30 local dates of aggregate refresh and failure statistics in reliability.sqlite in the same private profile. A separate database lets it count a timeout on the accounting database. Aggregates include counters, coarse timing bins, the last successful read and outage timestamps. They contain no quota values, prompts, project paths or account or thread identifiers.
 
-Detailed troubleshooting is off by default. Explicit opt-in stores at most 100 timestamped outcomes with numeric stage durations for one hour. Off clears events. Expired events are hidden immediately and removed on the next metrics write. Aggregate dates also age out on activity. SQLite file deletion and expiry are not secure erasure. No report is sent automatically.
+A short-lived row in the existing quota database identifies a refresh by a random value and expiry time. It contains no account or recipient identity. A later hook can reclaim an expired row after a crash.
+
+Detailed troubleshooting is off by default. Explicit opt-in stores at most 100 timestamped outcomes with approved stage names, numeric stage durations, lock retry counts and remaining hook time for one hour. Off clears events. Expired events are hidden immediately and removed on the next metrics write. Aggregate dates also age out on activity. SQLite file deletion and expiry are not secure erasure. No report is sent automatically.
 
 ## Sharing diagnostics
 

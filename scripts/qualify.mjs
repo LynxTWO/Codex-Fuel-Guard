@@ -1,4 +1,4 @@
-import {failures} from './failures.mjs';
+import {failures,burstReport} from './failures.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -65,9 +65,13 @@ const complete=t=>({valid:/^# pass [1-9]\d*$/m.test(t)&&/^# skipped 0$/m.test(t)
 step('functional',[...testArgs,'test/*.test.mjs'],t=>functional(t,incidents,process.platform));
 // Keep the 48-process workload isolated from the fault suite. Preserve all deadlines.
 step('stress',['--test','--test-reporter=tap','--test-concurrency=1','test/stress/*.mjs'],t=>{
-  const burst=t.match(/^# burst-ms (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$/m);
-  const fields=['p50Ms','p95Ms','maxMs','workerMaxMs','errors','deliveredOnce','refreshMaxMs','quotaTimeouts','lockTimeouts','beforeReadMs'];
-  return {...complete(t),burst:burst&&Object.fromEntries(fields.map((k,i)=>[k,Number(burst[i+1])]))};
+  const result=complete(t);
+  const burst=burstReport(t),slowCopy=burstReport(t,'slow-copy');
+  const overload=burstReport(t,'overload');
+  const passed=x=>x&&x.deliveredOnce===48&&x.errors===0&&x.maxMs<3000&&
+    x.hookMaxMs<=2200&&!x.quotaTimeouts&&!x.lockTimeouts;
+  return {...result,burst,slowCopy,overload,valid:!!(result.valid&&passed(burst)&&passed(slowCopy)&&overload&&
+    slowCopy.delayedReaders===48)};
 });
 step('quota',['scripts/test-quota-scenarios.mjs'],t=>({
   valid:/^PASS 389 isolated runs\./m.test(t)
@@ -77,7 +81,7 @@ results.functional=results.functional&&results.quota&&results.forecast;
 step('handoff',['scripts/stress-handoff.mjs']);
 step('mutations',['scripts/mutations.mjs'],t=>{
   const match=t.match(/Mutations detected (\d+)\/(\d+)/);
-  return {valid:!!match&&Number(match[1])>=47&&match[1]===match[2],score:match?.[0]};
+  return {valid:!!match&&Number(match[1])>=55&&match[1]===match[2],score:match?.[0]};
 });
 if(full||opts.package){
   for(const target of [...selected,'universal']){
@@ -160,7 +164,8 @@ if(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_STEP_SUMMARY){
   const lines=['### Fuel Guard qualification','', '| Suite | Result | Fixture locations |','|---|---|---|'];
   for(const [name,step] of Object.entries(report.steps)){
     const locations=step.failures?.flatMap(x=>x.locations).join(', ')||'—';
-    lines.push('| '+name+' | '+(step.ok?'Pass':'Fail')+' | '+locations+' |');
+    const reasons=step.failures?.map(x=>x.reason).filter(Boolean).join(', ');
+    lines.push('| '+name+' | '+(step.ok?'Pass':'Fail')+' | '+[locations,reasons].filter(Boolean).join(' / ')+' |');
   }
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
 }

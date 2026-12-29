@@ -12,7 +12,7 @@ Run `node scripts/test-native-choice-scenarios.mjs` separately for the 700-case 
 
 For the earlier synchronous prompt transport check, run `node scripts/probe-phone-approval.mjs <absolute-codex-executable>`. This separate loopback probe never grants spending authority. See the [0.9.6 results and optional phone display check](validation-0.9.6.md).
 
-Run `npm run qualify -- --variant=universal --require=alpha` on Windows. Include the historical Windows 0.9.0 and 0.9.1 picker ZIPs, the universal 0.9.2, 0.9.3, 0.9.4, 0.9.5, 0.9.6 and 0.9.7 picker ZIPs and their .sha256 sidecars in dist alongside the older rollback fixtures. The upgrade exercise switches the same disposable profile to the universal build and back after additional usage. Run `node scripts/probe-universal.mjs <absolute-codex-executable>` separately to check native command selection, untrusted registration and skills in an empty profile.
+Run `npm run qualify -- --variant=universal --require=alpha` on Windows. Include the historical Windows 0.9.0 and 0.9.1 picker ZIPs, the universal 0.9.2, 0.9.3, 0.9.4, 0.9.5, 0.9.6, 0.9.7 and 0.9.8 picker ZIPs and their .sha256 sidecars in dist alongside the older rollback fixtures. The upgrade exercise switches the same disposable profile to the universal build and back after additional usage. Run `node scripts/probe-universal.mjs <absolute-codex-executable>` separately to check native command selection, untrusted registration and skills in an empty profile.
 
 The universal picker shares a digest across four independent platform rows. Keep native picker and universal evidence separate. Only packaging is credited automatically for the universal rows. Require Desktop evidence on each target for warning delivery, restart and live accounting. Windows requires drive-absolute plugin and Program Files paths. UNC roots are unsupported. Missing source attribution or a different hook command cannot establish live trust.
 
@@ -58,11 +58,28 @@ Set field.source to native-workload and field.reviewed to true after review. Ent
 
 See [offline private observations](private-evidence.md). The desktop review separately requires GUI import, each callback, each skill, permission review, upgrade, paired rollback, ordinary and persistent receipt, persistent duplicate suppression, extension request and explicit user decision. Never infer these from the ordinary warning result.
 
+## Concurrent hooks in 0.9.9
+
+A hook with a stale reading reserves one refresh in the profile's SQLite database and releases the writer before calling Codex. Other hooks wait without a transaction. A local Windows file notification can wake a waiter. A timer also checks progress. The writer always checks the reservation again. Concurrent policy edits can finish while Codex is reading quota.
+
+The account call has at most 1,700 ms within a 2,200 ms hook budget. A random owner value and a 1,900 ms expiry fence the response. Expiry lets another hook take over. It cannot cancel a stalled OS call. A late owner cannot clear its successor or replace a newer reading. On return, the owner reloads the current ledger, settings and recipient under the writer lock. It checks the account and last accepted sample before merging the result. The observation time still governs the 15-second cache.
+
+The recovery file is validated before queuing for the writer whenever possible. Reuse requires matching file identity, timestamps, size and accounting digests. A replacement, deletion or uncertain identity triggers a full check under lock. A preflight hint cannot restore missing data. The initial reading and daily debit commit before warning output. A short guard of at most 100 ms covers the handoff to the receipt transaction. An expired reservation still requires a writer check before a peer opens the copy. This matters on Windows where an open file can prevent replacement.
+
+There is no background retry. A missed hook can defer a still-applicable warning until the next eligible boundary. A blocked OS write can outlast the budget. A completed receipt stays committed after an overrun. An output followed by a failed commit can repeat, and a pipe write alone cannot establish what a model saw. If all hooks stop, there is no later delivery opportunity.
+
 ## CI diagnostics and replay
 
-In the Actions summary look for the failing fixture and assertion line. Use the matching checkout when resolving those lines. The uploaded report retains only limited failure metadata, including source locations, selected numeric assertion values and known error codes. Raw TAP stays local. For the slow burst compare p50Ms, p95Ms and maxMs (spawn through exit), workerMaxMs (process lifetime at output), refreshMaxMs, lockTimeouts, quotaTimeouts, errors and deliveredOnce. Missing metrics are unknown. Keep separate suites serial on shared runners while preserving the 48-process burst.
+In the Actions summary look for the failing fixture and assertion line. Use the matching checkout when resolving those lines. The uploaded report retains only limited failure metadata, including source locations, selected numeric assertion values and known error codes. For each burst the report may include timing samples from up to three failing workers. Raw TAP stays local. For the slow burst compare p50Ms, p95Ms and maxMs (spawn through exit), workerMaxMs (process lifetime at output), refreshMaxMs, lockTimeouts, quotaTimeouts, errors and deliveredOnce. Missing metrics are unknown. Keep separate suites serial on shared runners while preserving the 48-process burst.
 
-Run node scripts/benchmark.mjs baseline and then node scripts/benchmark.mjs candidate in separate passes on the same host. The former extracts frozen 179b81d. Keep row zero as warm-up only. See validation-0.9.1.md for the results.
+Run `node --test --test-reporter=tap --test-concurrency=1 test/stress/allowance.mjs` to replay all three 48-process workloads. Each starts with 5,000 retained recipients and one 1,400 ms simulated read.
+
+- The ordinary burst and the delayed recovery read (22 ms per copy read) both require all 48 warnings on time with one refresh. The two results are reported separately.
+- The overload fixture stalls **each final receipt commit** by 22 ms. It records deferrals and late returns separately. Only eligible deadline failures are permitted. Every deferred recipient must receive exactly one daily warning on its next hook. Every successful recipient must stay quiet. A second replay must produce zero extra warnings. No additional provider read or daily charge is permitted.
+
+Compare the largest writer, refresh and commit times separately. Maxima can describe different workers. Provider and hook timings overlap. A `lock-timeout` requires a SQLite busy response. `budget-exhausted` can occur without one. `refresh-wait` means a peer still held the reservation. `refresh-superseded` discards a displaced result. `commit-overrun` and `post-output-overrun` describe successful late commits. Detailed local timings remain opt-in and expire after one hour.
+
+Run `node scripts/benchmark.mjs 0.9.8` and `node scripts/benchmark.mjs candidate` serially on a Windows host with local Git history. Add `--storage` to each to run the delayed recovery fixture separately. The former uses frozen `ddf4601`. A nonzero exit on that fixture records a reproduced regression. Inspect every row, keeping row zero separate as warm-up. The historical `baseline` option still selects `179b81d` for [the 0.9.1 study](validation-0.9.1.md).
 
 ## Offline quota simulator
 
