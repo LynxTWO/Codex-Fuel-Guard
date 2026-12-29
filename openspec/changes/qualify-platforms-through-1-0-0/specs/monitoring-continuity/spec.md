@@ -84,6 +84,24 @@ Fuel Guard SHALL allow a supported native question to select one clearly describ
 - **THEN** reject it as a decision and never use it to raise permanent limits, change trust or reconcile usage
 - **AND** exclude raw questions and answers from durable diagnostics and exports
 
+### Requirement: Timed and reset-aware pacing
+
+The plugin SHALL replace prior policy in the selected scope atomically with an explicitly reviewed floor, daily grant or waiver. A fresh request MUST default to local midnight and stop at confirmed weekly reset unless explicitly specified otherwise.
+
+#### Scenario: Replacing a shared deadline
+- **WHEN** a shared 18:00 waiver is replaced with a floor without an expiry
+- **THEN** display the displaced terms and the new local midnight, apply once across recipients, and prevent the old terms from returning on restart, removal or expiry
+- **AND** preserve unrelated thread policy and independently binding instructions
+
+#### Scenario: Weekly allowance changes
+- **WHEN** a timed floor or waiver spans a weekly reset
+- **THEN** suspend on uncertainty and on confirmation stop by default, continue only on explicit selection, or end and request one new decision for ask mode
+- **AND** preserve measured consumption, quota warnings and the original absolute deadline without inferring new authority
+
+#### Scenario: Expiry and status
+- **WHEN** the deadline is reached even across a DST transition or process restart
+- **THEN** show the remaining applicable policy and metered usage without a new turn, preserving independent limits and treating superseded ledger copies as history
+
 ### Requirement: Corroborated small early weekly refill
 The guard SHALL recover a verified refill from 98 or 99 percent to full before the prior deadline, preserving all measured spending. Fuel Doctor SHALL distinguish insufficient evidence from a failed read.
 

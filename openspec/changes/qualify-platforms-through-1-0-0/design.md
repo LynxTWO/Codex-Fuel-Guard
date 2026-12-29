@@ -67,6 +67,16 @@ Verify the installed runtime schema, event scope and identity in disposable sess
 
 If the host cannot provide this boundary, keep phone requests advisory. Use a bounded waiver approved at the desktop before leaving, or have the owner operate the original dialog through an already trusted remote desktop. Neither qualifies as native mobile approval. Persistent limit changes and reconciliation stay desktop-only.
 
+### 0.9.8 — Timed pacing and weekly resets
+
+The 0.9.7 live check saw the actual keep and apply receipts in the main chat. An earlier waiver ending at 18:00 remained alongside the approved floor through midnight. This is evidence for the conflict and the popup path, not paired-device qualification.
+
+Use a single effective temporary policy per shared scope or issuing thread. One explicit decision retires old terms in that scope, including overlapping legacy grants and waivers. State the old terms, new deadline in local and UTC time, and reset choice on the same review. An omitted end means the next midnight in the user's local calendar. Require a resolved UTC instant for a custom end. Allow a floor or waiver to span local dates. Daily totals stay day-bound. Keep issuer-only removal and isolate sibling threads. Allow an explicitly reviewed new shared policy to replace the prior shared policy across main chats. Never resurrect superseded terms. Bind replacements and reset changes to the existing single-use transaction.
+
+Stop on a confirmed weekly reset by default. Explicit continue retains the absolute floor or unrestricted pacing until expiry. Preserve prior consumption and compare the current week's low against that floor. Ask ends the policy and emits one request for a fresh decision to the issuer at an existing boundary. An uncertain reset suspends use without another grant. Keep independent quota monitoring active. Avoid guessing consumption, replaying prompts, exporting local policy or scheduling turns. Preserve recovery and invalidate affected estimates. A legacy override without a reset selection defaults to stop.
+
+Fuel Status governs active plugin preferences. A historical ledger entry cannot restore an expired or superseded plugin policy. Preserve independent direct user limits, task permissions and accounting records. No edits to active profiles, trust or user instructions during qualification.
+
 ### 0.9.7 — Native advisory choices
 
 The owner accepts the normal Codex client as an additional check for temporary advisory preferences. This is distinct from the independent proof evaluated in 0.9.6. That stronger guarantee remains unavailable. A popup never changes provider limits, grants tool permissions, overrides a separate user spending instruction or authorizes a purchase. An operator able to synthesize both trusted hook invocations or alter local storage is outside the trust model.

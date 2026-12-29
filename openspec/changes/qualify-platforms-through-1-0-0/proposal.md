@@ -16,6 +16,8 @@ The frozen 0.9.0 beta passed local checks but a single missing Desktop target bl
 - **1.0.0** Qualify each OS and architecture independently. Publish a support matrix and restrict stable assets to qualifying builds.
 - **1.0.1** Prepare free, MIT-licensed public distribution under Chaosbrand Workshop. Keep GitHub Releases as the primary download source and pursue eligible listings with separate owner approval.
 
+- **0.9.8** Replace overlapping same-scope temporary instructions with one reviewed policy. Support local deadlines and weekly reset decisions for floors and waivers. Make Fuel Status authoritative for local overrides and retain separate user safety limits.
+
 ## Capabilities
 
 ### New Capabilities
