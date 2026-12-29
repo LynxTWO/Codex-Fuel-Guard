@@ -375,14 +375,39 @@ for(const variant of ['windows-x64','universal'])test(variant+' private picker k
   const file=path.join(root,'plugin.mjs');
   const {observe}=await import(pathToFileURL(file));
   const {hooks}=JSON.parse(fs.readFileSync(path.join(root,'hooks/hooks.json')));
-  await rehearseKit({observe,data:dir,
-    call:(cmd,...args)=>run(process.execPath,[file,cmd,'--profile',...args],{extra}),
-    invoke:(hook_event_name,prompt='',session_id=id)=>{
-      const handler=hooks[hook_event_name][0].hooks[0];
-      const command=shared?handler.commandWindows:handler.command.replace('${PLUGIN_ROOT}',root.replaceAll('\\','/'));
-      const cwd=projects[session_id===id?0:1];
-      return ps(command,{extra:{...extra,PLUGIN_ROOT:root,PLUGIN_DATA:dir},cwd,input:JSON.stringify({hook_event_name,session_id,prompt,cwd})});
-    }});
+  const peer='kit-peer-project',saves=[];
+  const from=(session_id,cmd,...args)=>run(process.execPath,[file,cmd,'--profile',...args],
+    {extra:{...extra,CODEX_THREAD_ID:session_id},cwd:projects[session_id===id?0:1]});
+  const invoke=(hook_event_name,prompt='',session_id=id)=>{
+    const handler=hooks[hook_event_name][0].hooks[0];
+    const command=shared?handler.commandWindows:handler.command.replace('${PLUGIN_ROOT}',root.replaceAll('\\','/'));
+    const cwd=projects[session_id===id?0:1];
+    const result=ps(command,{extra:{...extra,CODEX_THREAD_ID:session_id,PLUGIN_ROOT:root,PLUGIN_DATA:dir},
+      cwd,input:JSON.stringify({hook_event_name,session_id,prompt,cwd})});
+    if(hook_event_name==='UserPromptSubmit'&&prompt.startsWith('Fuel Guard save '))
+      saves.push({session_id,accepted:result.includes('confirmation accepted')});
+    return result;
+  };
+  await rehearseKit({observe,data:dir,call:(...args)=>from(id,...args),invoke});
+  assert.deepEqual(saves,[{session_id:id,accepted:true}]);
+  const status=who=>JSON.parse(from(who,'status','--read-only'));
+  const before=status(id);
+  assert.deepEqual(status(peer).settings,before.settings);
+  const discard=JSON.parse(from(peer,'preview','creditStep=8'));
+  assert.ok(discard.confirmation);
+  // Cancellation is discarding the preview. An ordinary prompt cannot save.
+  invoke('UserPromptSubmit','Cancel this preview',peer);
+  assert.equal(saves.length,1);
+  assert.deepEqual(status(id).settings,before.settings);
+  const consent=JSON.parse(from(peer,'preview','creditStep=9'));
+  assert.match(invoke('UserPromptSubmit',consent.confirmation,id),/Confirmation rejected/);
+  assert.deepEqual(status(peer).settings,before.settings);
+  assert.match(invoke('UserPromptSubmit',consent.confirmation,peer),/confirmation accepted/);
+  assert.deepEqual(saves.slice(1),[{session_id:id,accepted:false},{session_id:peer,accepted:true}]);
+  assert.equal(status(id).settings.creditStep,9);
+  assert.deepEqual(status(peer).settings,status(id).settings);
+  assert.equal(status(id).recovery,'backed-up');
+  assert.equal(fs.existsSync(path.join(profile,'AGENTS.md')),false);
 });
 
 for(const prior of ['0.9.0','0.9.1','0.9.2','0.9.3','0.9.4'])test('Windows picker to universal and rollback from '+prior,async()=>{
@@ -417,7 +442,23 @@ for(const prior of ['0.9.0','0.9.1','0.9.2','0.9.3','0.9.4'])test('Windows picke
   if(grant)old.call('override',date,'shared','18','--user-authorized');
   const before=old.status();
   assert.equal(before.daily.sharedGrant,grant);
+  const sentinel=path.join(profile,'plugins','cache','unrelated-fixture.txt');
+  fs.writeFileSync(sentinel,'unrelated fixture',{flag:'wx'});
+  const pair=()=>['shadow.sqlite','daily-recovery.json'].map(file=>hash(path.join(dir,file)));
+  const beforePair=pair();
   const current=install(version,'-universal');
+  // A staged but incomplete picker cannot replace or initialize the
+  // existing profile. Only hide this disposable plugin entry point.
+  const incomplete=join('interrupted entry '+prior+'.mjs');
+  fs.renameSync(current.file,incomplete);
+  try{
+    assert.match(run(process.execPath,[current.file,'status','--profile','--read-only'],
+      {extra,fail:true}),/MODULE_NOT_FOUND/);
+    assert.deepEqual(old.status().settings,before.settings);
+    assert.deepEqual(old.status().daily,before.daily);
+    assert.equal(old.status().recovery,before.recovery);
+    assert.deepEqual(pair(),beforePair);
+  }finally{fs.renameSync(incomplete,current.file);}
   assert.deepEqual(current.status().settings,before.settings);
   assert.deepEqual(current.status().daily,before.daily);
   current.call('configure',date,'--user-authorized','forecast=status');
@@ -433,6 +474,8 @@ for(const prior of ['0.9.0','0.9.1','0.9.2','0.9.3','0.9.4'])test('Windows picke
   fs.renameSync(current.root,join('removed candidate '+prior));
   assert.deepEqual(old.status().daily,after.daily);
   assert.deepEqual(old.status().settings,prior==='0.9.4'?after.settings:before.settings);
+  assert.equal(old.status().recovery,'backed-up');
+  assert.equal(fs.readFileSync(sentinel,'utf8'),'unrelated fixture');
 });
 
 test('packaged private handoff through local CLI and isolated profiles',async()=>{

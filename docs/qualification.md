@@ -2,6 +2,8 @@
 
 Run from a clean source checkout with Node 24. Use one invocation at a time. The runner never installs a live plugin or changes hook trust. Use disposable profiles only.
 
+For the picker workflow, see [first use and reversible upgrades](first-use-review.md).
+
 ## Universal candidate
 
 Run `npm run qualify -- --variant=universal --require=alpha` on Windows. Include the historical Windows 0.9.0 and 0.9.1 picker ZIPs, the universal 0.9.2, 0.9.3 and 0.9.4 picker ZIPs and their .sha256 sidecars in dist alongside the older rollback fixtures. The upgrade exercise switches the same disposable profile to the universal build and back after additional usage. Run `node scripts/probe-universal.mjs <absolute-codex-executable>` separately to check native command selection, untrusted registration and skills in an empty profile.
