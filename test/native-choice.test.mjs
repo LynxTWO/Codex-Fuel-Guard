@@ -27,13 +27,13 @@ const submitted=(q,answer,tool)=>({hook_event_name:'UserPromptSubmit',prompt:rep
 const shown=(q,tool=call)=>({hook_event_name:'PostToolUse',tool_name:'request_user_input_async',
   tool_use_id:tool,tool_input:{questions:[q]},tool_response:{accepted:true}});
 
-async function fixture(t){
+async function fixture(t,weeklyEnd=reset){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fg-choice-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:3}));
-  const active={id:'fuel-guard-preview@fixture',version:'0.9.7',data:dir};
+  const active={id:'fuel-guard-preview@fixture',version:'0.9.8',data:dir};
   const reading={accountId:'choice-sample',rateLimits:{limitId:'codex',planType:'plus',
     primary:{windowDurationMins:300,usedPercent:21,resetsAt:reset},
-    secondary:{windowDurationMins:10080,usedPercent:30,resetsAt:reset}}};
+    secondary:{windowDurationMins:10080,usedPercent:30,resetsAt:weeklyEnd}}};
   const send=(event,at=base,extra={})=>observe({session_id:owner,turn_id:'turn_fixture_01',
     permission_mode:'default',...event},{now:()=>at,active,dir,deliver:async()=>{},read:async()=>reading,...extra});
   const report=(at=base,id=owner)=>doctor(dir,at,id);
@@ -48,7 +48,7 @@ async function fixture(t){
   await send({hook_event_name:'UserPromptSubmit',prompt:'start'});
   configure({dailyLimit:15});
   changeAllowance(dir,{issuer:owner,authorized:true,scope:'shared',date:localDay(base),
-    operation:'reconcile',baseline:74,used:4,reset,low:70},base);
+    operation:'reconcile',baseline:74,used:4,reset:weeklyEnd,low:70},base);
   return {active,dir,reading,report,send,view,question,configure};
 }
 
@@ -203,6 +203,9 @@ test('native grants, floors, waivers and removal stay scoped to their issuer',as
   assert.equal(view('waiver shared withdraw',at,other).preview,undefined);
   await choose('waiver shared withdraw');
   assert.equal(report(at).daily.status,'active');
+  assert.equal(report(at).daily.sharedGrant,null);
+  assert.equal(view('override shared revoke',at).preview,undefined);
+  await choose('override shared 19');
   await choose('override shared revoke');
   assert.equal(report(at).daily.limit,15);
   assert.equal(report(at).daily.used,4);
@@ -245,7 +248,7 @@ test('native restart, expiry and policy changes invalidate outstanding reviews',
     if(mode==='policy')configure({creditStep:5});
     if(mode==='expiry')at=base+300000;
     if(mode==='backwards')at=base-100;
-    if(mode==='version')extra.active={...active,version:'0.9.8'};
+    if(mode==='version')extra.active={...active,version:'0.9.9'};
     if(mode==='source')extra.active={...active,id:'fuel-guard-preview@second'};
     if(['changed-account','missing-account','metering','failure','reset'].includes(mode))at=base+16000;
     if(mode==='changed-account')reading.accountId='replacement-sample';
@@ -337,4 +340,106 @@ test('native competing writers commit one answer across duplicated and conflicti
       assert.equal(current.daily.limit,peer.daily.limit);
     }
   }
+});
+
+test('timed floor replaces an earlier waiver, defaults to midnight and never resurrects it',async t=>{
+  const {question,send,report,view}=await fixture(t);
+  const first=question('waiver shared 2026-12-14T23:00:00Z reset=continue');
+  await send(shown(first));
+  await send(submitted(first));
+  assert.equal(report().daily.status,'waived');
+  const q=question('override shared floor=3',base+1);
+  assert.match(q.title,/Replaces waiver until 2026-12-14T23:00:00Z .*continue/);
+  assert.match(q.title,/Local midnight .*2026-12-15T05:00:00Z/);
+  assert.equal(q.options.length,4);
+  await send(shown(q),base+1);
+  await send(submitted(q),base+2);
+  const s=report(base+2,other).daily;
+  assert.equal(s.floor,3);
+  assert.equal(s.left,67);
+  assert.equal(s.status,'active');
+  assert.deepEqual(s.policies,[{scope:'shared',type:'floor',value:3,resetPolicy:'stop',
+    until:Date.parse('2026-12-15T05:00:00Z')}]);
+  assert.equal(view('waiver shared withdraw',base+3).preview,undefined);
+  const revoke=question('override shared revoke',base+3);
+  await send(shown(revoke),base+3);
+  await send(submitted(revoke),base+4);
+  assert.equal(report(base+4).daily.status,'active');
+  assert.equal(report(base+4).daily.limit,15);
+});
+
+test('timed weekly reset policies consume one native decision and retain measured usage',async t=>{
+  const rollover=base+60000;
+  for(const action of ['override shared floor=3 until='+end,'waiver shared '+end]){
+    for(const [index,policy] of [[1,'stop'],[2,'continue'],[3,'ask']]){
+      const {question,send,report,reading}=await fixture(t,rollover/1000);
+      const q=question(action);
+      assert.match(q.options[index],new RegExp(policy));
+      await send(shown(q));
+      await send(submitted(q,index));
+      assert.equal(report().daily.policies?.[0].resetPolicy,policy);
+      reading.rateLimits.secondary={windowDurationMins:10080,usedPercent:7,resetsAt:reset};
+      const worker=await send({hook_event_name:'PostToolUse',agent_id:other},rollover);
+      assert.doesNotMatch(worker.advice.join(),/Weekly reset ended/);
+      const after=report(rollover,other).daily;
+      assert.equal(after.used,11);
+      if(policy==='continue'){
+        assert.equal(after.policies[0].until,Date.parse(end));
+        if(action.startsWith('override')){
+          assert.equal(after.floor,3);
+          assert.equal(after.left,90);
+          assert.equal(after.limit,101);
+        }else assert.equal(after.status,'waived');
+      }else{
+        assert.equal(after.waivers,undefined);
+        assert.equal(after.sharedGrant,null);
+        assert.equal(after.left,4);
+      }
+      const ask=async n=>(await send({hook_event_name:'PostToolUse'},rollover+n)).advice.join();
+      assert.equal((await ask(1)).includes('Weekly reset ended'),policy==='ask');
+      assert.doesNotMatch(await ask(2),/Weekly reset ended/);
+    }
+  }
+});
+
+test('timed scope replacement revalidates expiry, issuer and explicit policy after restart',async t=>{
+  const {question,send,report,view,dir}=await fixture(t);
+  const expire=base+60000;
+  const q=question('override shared floor=5 until='+utc(expire)+' reset=ask');
+  assert.equal(q.options.length,2);
+  assert.match(q.title,/Weekly reset will ask/);
+  await send(shown(q));
+  await send(submitted(q));
+  assert.equal(report().daily.floor,5);
+  const rival=question('override shared floor=10 until='+utc(expire)+' reset=continue',base+1,other);
+  assert.match(rival.title,/Replaces 5% floor/);
+  await send({...shown(rival),session_id:other},base+1);
+  await send({...submitted(rival),session_id:other},base+2);
+  assert.equal(report(base+2).daily.floor,10);
+  assert.equal(view('override shared revoke',base+2).preview,undefined);
+  fs.unlinkSync(path.join(dir,'shadow.sqlite'));
+  await send({hook_event_name:'PostToolUse'},base+16000);
+  assert.equal(report(base+16000).daily.floor,10);
+  await send({hook_event_name:'PostToolUse'},expire-1);
+  assert.equal(report(expire-1).daily.floor,10);
+  assert.equal(report(expire).daily.floor,59);
+  assert.equal(report(expire).daily.sharedGrant,null);
+  await send({hook_event_name:'PostToolUse'},expire+1);
+  assert.equal(report(expire+1).daily.used,4);
+});
+
+test('timed review rejects changed mode, invalid time, forged options and altered scope',async t=>{
+  const {question,send,report,view}=await fixture(t);
+  for(const spec of ['override thread floor=3 until='+utc(base),'override shared floor=9 reset=approve',
+    'override shared 30 reset=continue','override shared floor=3 until=2026-12-32T19:00:00Z',
+    'waiver shared midnight until='+end,'override shared floor=3 reset=ask reset=stop'])
+    assert.equal(view(spec).preview,undefined,spec);
+  const q=question('override shared floor=3');
+  await send(shown({...q,options:q.options.slice(0,2)}));
+  await send(submitted(q,2));
+  assert.equal(report().daily.sharedGrant,null);
+  await send(shown(q));
+  await send(submitted(q,'Apply change'));
+  assert.equal(report().daily.sharedGrant,null);
+  assert.equal(report().observation.nativeChoice.state,'rejected');
 });

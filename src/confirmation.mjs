@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {validSessionId,monitored} from './core.mjs';
-import {daily,override,usable,waiverChange,weeklyFloor} from './allowance.mjs';
+import {daily,override,usable,temporaryChange} from './allowance.mjs';
 import {configure,parseChanges,settings} from './settings.mjs';
 
 // The save grammar is limited to settings and reconciliation.
@@ -25,42 +25,20 @@ export function applyPolicy(record,options,now,approval){
      record.day.seen!==weekly.seenAt||Math.abs(record.day.reset-weekly.resetsAt)>60))
     throw Error('A fresh weekly reading with reset time is required. Run a prompt or tool with trusted hooks first.');
   if(options.operation==='configure'&&Object.hasOwn(options.changes,'dailyLimit')&&
-     options.changes.dailyLimit!==settings(record.day).dailyLimit&&record.day.waivers?.some(w=>w.until>now))
-    throw Error('Withdraw active daily waivers before changing the daily limit');
+     options.changes.dailyLimit!==settings(record.day).dailyLimit&&(record.day.waivers?.some(w=>w.until>now)||record.day.timed?.some(o=>o.until>now)))
+    throw Error('Remove active temporary policies before changing the daily limit');
   const result=options.operation==='configure'?
     configure(record,options,daily(record,record.state,now,options.issuer).date):override(record,options,now);
   record.day.policyRevision=(record.day.policyRevision??0)+1;
   return result;
 }
 
-function temporaryOptions(body,record,id){
-  const match=/^(thread|shared) (revoke|(?:floor=)?(?:0|[1-9]\d?|100))$/.exec(body);
-  if(!match)throw Error('Specify thread or shared and a total, floor=N or revoke');
-  const [,scope,value]=match,d=record.day;
-  if(!record.accountObserved||!d.account||d.account!==record.state.account)
-    throw Error('Current account evidence unavailable. Temporary changes unavailable.');
-  const prior=d.overrides.findLast(o=>o.scope===scope&&(scope==='shared'||o.issuer===id));
-  const revoke=value==='revoke';
-  if(prior?.limit!=null&&prior.issuer!==id)throw Error('Only the issuer may change this grant');
-  if(revoke&&prior?.limit==null)throw Error('No active grant in this scope');
-  return {authorized:true,date:d.date,issuer:id,scope,...(revoke?{revoke:true}:
-    value.startsWith('floor=')?{floor:Number(value.slice(6))}:{limit:Number(value)})};
-}
-
-function temporary(body,record,id,now){
-  const options=temporaryOptions(body,record,id);
-  const {scope,revoke}=options,d=record.day;
-  const prior=d.overrides.findLast(o=>o.scope===scope&&(scope==='shared'||o.issuer===id));
-  const trial=structuredClone(record);
-  const result=applyPolicy(trial,options,now);
-  const entry=trial.day.overrides.at(-1);
-  if(trial.day.overrides.length===d.overrides.length||(!revoke&&entry.limit<=(prior?.limit??0)))
-    throw Error('Revoke first before replacing with an equal or smaller grant');
-  const view=({limit,left,floor},grant)=>({grant,limit,left,floor});
-  return {action:revoke?'revoke':'grant',scope,day:d.date,timeZone:d.timeZone,
-    ends:'local day rollover',revision:trial.day.policyRevision,
-    before:view(daily(record,record.state,now,id),prior?.limit??null),after:view(result,entry.limit),
-    scopeFloor:revoke?null:weeklyFloor(d.low,result.used,entry.limit)};
+export function replacementText(p){
+  const items=p.replaced.map(o=>{
+    const label=o.type==='floor'?o.value+'% floor':o.type==='waiver'?'waiver':o.value+' points';
+    return label+' until '+new Date(o.until).toISOString().replace('.000Z','Z')+' (reset '+o.resetPolicy+')';
+  });
+  return (p.resetPolicy?'Replaces ':'Removes ')+items.join(' and ')+'.';
 }
 
 // Freshness and routing only. Never evidence of human approval.
@@ -117,12 +95,9 @@ export function preview(record,active,id,body,now,at=now,kind='save',testAt){
     const trial=structuredClone(record);
     applyPolicy(trial,optionsFor('dailyLimit='+body,d.date,id),now,desktop);
     details={action:'limit',scope:'shared',before:settings(d),after:settings(trial.day),revision:trial.day.policyRevision};
-  }else if(kind==='waiver'){
-    details=waiverChange(record,id,body,now);
-    context.push(d.waivers);
-  }else if(kind==='override'){
-    details=temporary(body,record,id,now);
-    context.push(d.start,d.low,d.carry);
+  }else if(kind==='waiver'||kind==='override'){
+    details=temporaryChange(record,id,body,now,kind);
+    context.push(details.replaced,details.until,record.state.windows['codex:10080']?.remaining);
   }else if(kind==='reconcile'){
     details=reconcileGap(record,id,body,now);
     context.push(d.seen,details);
@@ -138,7 +113,7 @@ export function preview(record,active,id,body,now,at=now,kind='save',testAt){
     // For detecting changes during a dialog only. No input accepts this binding as consent.
     return {...details,approval:'desktop-only',day:d.date,timeZone:d.timeZone,used:current.used,limit:current.limit,
       binding:checksum([...context,d.date,d.timeZone,d.reset,d.account,d.policyRevision,settings(d),
-        d.overrides,d.waivers,d.baseline,d.start,d.low,d.carry]),expiresAt};
+        d.overrides,d.waivers,d.timed,d.baseline,d.start,d.low,d.carry]),expiresAt};
   }
   const digest=checksum([...context,d.date,d.timeZone,d.reset,d.account,d.policyRevision,
     settings(d),d.unverified,d.confirmedOff,d.overrides,d.baseline]);
@@ -152,9 +127,8 @@ export function commitDecision(record,active,id,kind,body,at,now,proposal){
       proposal.binding!==preview(record,active,id,body,now,at,kind).binding)
     throw Error('Decision expired or state changed. Check status.');
   if(kind==='reconcile')reconcileGap(record,id,body,now,true);
-  else if(kind==='waiver')waiverChange(record,id,body,now,true);
-  else applyPolicy(record,kind==='limit'?optionsFor('dailyLimit='+body,record.day.date,id):
-    temporaryOptions(body,record,id),now,desktop);
+  else if(kind==='limit')applyPolicy(record,optionsFor('dailyLimit='+body,record.day.date,id),now,desktop);
+  else temporaryChange(record,id,body,now,kind,true);
   return {action:proposal.action,revision:record.day.policyRevision,day:record.day.date};
 }
 

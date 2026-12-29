@@ -3,7 +3,7 @@
 import {createHash} from 'node:crypto';
 import {validSessionId,monitored} from './core.mjs';
 import {daily,localZone} from './allowance.mjs';
-import {preview,commitDecision} from './confirmation.mjs';
+import {preview,commitDecision,replacementText} from './confirmation.mjs';
 
 const tool='request_user_input_async';
 const options=['Keep current setting','Apply change'];
@@ -22,39 +22,42 @@ function review(record,active,id,spec,now,at){
     const title='Fuel Guard | Check native choices? No settings or spending will change. Review '+ref;
     return {question:{title,options:[options[0],'Verify delivery']},ref};
   }
-  const parts=typeof spec==='string'&&/^(override|waiver) (thread|shared) ([^ ]+)$/.exec(spec);
-  if(!parts)
-    throw Error('Use a current temporary grant or waiver preview.');
-  const [,kind,scope,value]=parts,body=scope+' '+value;
+  const parts=typeof spec==='string'&&/^(override|waiver) (thread|shared) ([^ ]+)(.*)$/.exec(spec);
+  if(!parts)throw Error('Use a current temporary grant or waiver preview.');
+  const [,kind,scope,value,suffix]=parts,body=scope+' '+value+suffix;
   const d=record.day,w=monitored(record.state.windows['codex:10080']);
   const current=daily(record,record.state,now,id);
   if(record.failed||record.recovered||!record.recoveryDigest||!record.bucketObserved||
      !d||current.left===null||d.timeZone!==localZone()||!w?.available)
     throw Error('Check current weekly coverage, recovery and daily usage before a native choice.');
   const p=preview(record,active,id,body,now,at,kind);
-  const action=p.action==='grant'?(value.startsWith('floor=')?'Set weekly floor to '+value.slice(6)+'%':'Set '+value+' points today'):
+  const floor=value.startsWith('floor=');
+  const action=p.action==='grant'?(floor?'Set weekly floor to '+value.slice(6)+'%':'Set '+value+' points today'):
     p.action==='revoke'?'Revoke grant':p.action==='waive'?'Pause daily pacing until '+value:'Withdraw waiver';
+  const offer=(floor||p.action==='waive')&&!suffix.includes(' reset=');
+  const labels=offer?[options[0],'Apply and stop at weekly reset','Apply and continue through weekly resets',
+    'Apply and ask at weekly reset']:[...options];
   const explanation=['Used '+p.used+' of '+p.limit+' points.'];
   if(kind==='override'){
-    if(p.action==='revoke')explanation.push('Remove the '+p.before.grant+'-point grant.');
-    else explanation.push('Grant total '+p.after.grant+
+    if(p.action==='grant')explanation.push('Grant total '+p.after.grant+
       (p.scopeFloor!==p.after.floor?', grant floor '+p.scopeFloor+'%':'')+'.');
-    explanation.push('This chat '+p.after.limit+' total, weekly floor '+p.after.floor+'%.',
-      'Through local midnight for '+p.day+' ('+p.timeZone+').');
-    if(current.waivers?.length)explanation.push('Active waivers still apply.');
-  }else{
-    const local=new Intl.DateTimeFormat('en-GB',{timeZone:p.timeZone,dateStyle:'medium',timeStyle:'long'});
-    explanation.push((p.action==='withdraw'?'Remove waiver ending '+p.until+'. ':'')+
-      'Local expiry '+local.format(new Date(p.until))+' ('+p.timeZone+').',
-      'Metering and other limits continue.');
+    explanation.push('This chat '+p.after.limit+' total, weekly floor '+p.after.floor+'%.');
   }
-  // Public freshness label. It is neither a secret nor an accepted credential.
-  const ref=at.toString(36)+'-'+digest([p.binding,w.remaining,w.resetsAt,current.waivers]).slice(0,16);
+  if(p.resetPolicy){
+    const local=new Intl.DateTimeFormat('en-GB',{timeZone:p.timeZone,dateStyle:'medium',timeStyle:'long'});
+    const midnight=kind==='override'&&!suffix.includes(' until=')||value==='midnight';
+    explanation.push((midnight?'Local midnight ':'Local expiry ')+local.format(new Date(p.until))+
+      ' ('+p.timeZone+'), '+p.until.replace('.000Z','Z')+'.',
+      offer?'Choose weekly reset behavior.':'Weekly reset will '+p.resetPolicy+'.');
+  }
+  if(p.replaced.length)explanation.push(replacementText(p));
+  if(p.otherWaiver)explanation.push('Another waiver still applies.');
+  if(kind==='waiver')explanation.push('Metering and other limits continue.');
+  const ref=at.toString(36)+'-'+digest([p.binding,w.remaining,w.resetsAt,current.waivers,labels]).slice(0,16);
   const title='Fuel Guard | '+(scope==='shared'?shared:thread)+' | '+action+'? '+
     explanation.join(' ')+' Review '+ref;
-  return {question:{title,options:[...options]},ref,kind,body,proposal:p};
+  return {question:{title,options:labels},ref,kind,body,proposal:p,offer};
 }
-
 export function nativePreview(record,active,id,spec,now){
   return {questions:[review(record,active,id,spec,now,now).question]};
 }
@@ -65,15 +68,18 @@ function parseTitle(title){
   if(typeof title!=='string'||title.length>768)return;
   const test=/^Fuel Guard \| Check native choices\? .+ Review ([0-9a-z]{7,10})-[0-9a-f]{16}$/.exec(title);
   if(test)return {spec:'test',at:Number.parseInt(test[1],36)};
-  const match=/^Fuel Guard \| (All chats and workers|This chat only) \| (Set (\d{1,3}) points today|Set weekly floor to (\d{1,3})%|Revoke grant|Pause daily pacing until ([0-9TZ:-]{20})|Withdraw waiver)\? .+ Review ([0-9a-z]{7,10})-[0-9a-f]{16}$/.exec(title);
+  const match=/^Fuel Guard \| (All chats and workers|This chat only) \| (Set (\d{1,3}) points today|Set weekly floor to (\d{1,3})%|Revoke grant|Pause daily pacing until (midnight|[0-9TZ:-]{20})|Withdraw waiver)\? (.+) Review ([0-9a-z]{7,10})-[0-9a-f]{16}$/.exec(title);
   if(!match)return;
-  const [,label,action,total,floor,until,stamp]=match;
+  const [,label,action,total,floor,until,info,stamp]=match;
   const scope=label===shared?'shared':'thread';
-  const spec=until||action==='Withdraw waiver'?'waiver '+scope+' '+(until??'withdraw'):
+  let spec=until||action==='Withdraw waiver'?'waiver '+scope+' '+(until??'withdraw'):
     'override '+scope+' '+(total??(floor?'floor='+floor:'revoke'));
+  const end=/Local expiry .+?\), ([0-9TZ:-]{20})\./.exec(info);
+  if(floor&&end)spec+=' until='+end[1];
+  const policy=/Weekly reset will (stop|ask|continue)\./.exec(info);
+  if((floor||until)&&policy)spec+=' reset='+policy[1];
   return {at:Number.parseInt(stamp,36),spec};
 }
-
 function accepted(result){
   if(typeof result==='string')return result==='{"accepted":true}';
   return exact(result,['accepted'])&&result.accepted===true;
@@ -123,12 +129,12 @@ export function nativeEvent(record,active,event,session,now){
     const {at,spec}=parsed;
     if(old&&at<=old.at)return;
     if(!exact(input,['questions'])||!Array.isArray(input.questions)||input.questions.length!==1||
-       !exact(q,['title','options'])||!Array.isArray(q.options)||q.options.length!==2||
+       !exact(q,['title','options'])||!Array.isArray(q.options)||![2,4].includes(q.options.length)||
        !validSessionId(event.tool_use_id)||!accepted(event.tool_response))
       return pending?finish('expired'):undefined;
     try{
       const r=review(record,active,id,spec,now,at);
-      if(r.question.title!==q.title||!r.question.options.every((label,i)=>q.options[i]===label))
+      if(r.question.title!==q.title||r.question.options.length!==q.options.length||!r.question.options.every((label,i)=>q.options[i]===label))
         return pending?finish('expired'):undefined;
       session.nativeChoice={at,ref:r.ref,state:'pending',spec,call:digest(event.tool_use_id),title:digest(q.title)};
       return 'pending';
@@ -147,11 +153,14 @@ export function nativeEvent(record,active,event,session,now){
   if(answer.answer===options[0])return finish('kept');
   try{
     const r=review(record,active,id,old.spec,now,old.at);
-    if(r.question.title!==answer.title||answer.answer!==r.question.options[1])return finish('rejected');
+    const index=r.question.options.indexOf(answer.answer);
+    if(r.question.title!==answer.title||index<1)return finish('rejected');
     if(old.spec==='test')return finish('verified');
     // Isolate even a partial failure while generating the new policy.
     const trial={...record,day:structuredClone(record.day),runway:structuredClone(record.runway)};
-    commitDecision(trial,active,id,r.kind,r.body,old.at,now,r.proposal);
+    const body=r.body+(r.offer&&index>1?' reset='+(index===2?'continue':'ask'):'');
+    const decision=body===r.body?r.proposal:preview(record,active,id,body,now,old.at,r.kind);
+    commitDecision(trial,active,id,r.kind,body,old.at,now,decision);
     record.day=trial.day;
     record.runway=trial.runway;
     return finish('applied');

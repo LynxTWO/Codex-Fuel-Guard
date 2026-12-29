@@ -1,6 +1,7 @@
 // Intentionally outside hooks. Never interpret prompt text, stdin or an
 // environment-provided executable as a human decision.
 import child from 'node:child_process';
+import {replacementText} from './confirmation.mjs';
 
 export function approvalText(active,id,p){
   const scope=p.scope==='shared'?'All chats and workers on this profile':'Only this thread';
@@ -20,9 +21,12 @@ export function approvalText(active,id,p){
       p.before.dailyLimit+' -> '+(p.after.dailyLimit??'OFF'));
   }else{
     lines.push(p.action==='revoke'?'Revoke temporary grant':'Grant '+p.after.grant+' daily points total',
-      'Through the end of this local day only.',
+      ...(p.action==='grant'?['Selected scope floor '+p.scopeFloor+'%.','Until '+new Intl.DateTimeFormat('en-GB',{timeZone:p.timeZone,dateStyle:'full',timeStyle:'long'}).format(new Date(p.until)),p.until]:[]),
       'Effective total for this thread '+p.after.limit+', weekly floor '+p.after.floor+'%.');
   }
+  if(p.resetPolicy)lines.push('Weekly reset policy: '+p.resetPolicy);
+  if(p.replaced?.length)lines.push(replacementText(p));
+  if(p.otherWaiver)lines.push('Another waiver still applies.');
   return [...lines,'Approve this change?'].join('\n');
 }
 

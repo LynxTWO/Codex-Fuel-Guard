@@ -355,7 +355,8 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
       assert.deepEqual(Object.keys(popup),['questions']);
       assert.equal(popup.questions.length,1);
       const [q]=popup.questions;
-      assert.deepEqual(q.options,['Keep current setting','Apply change']);
+      assert.deepEqual(q.options,['Keep current setting','Apply and stop at weekly reset',
+        'Apply and continue through weekly resets','Apply and ask at weekly reset']);
       assert.ok(q.title.includes(kind==='override'?'This chat only':'All chats and workers'));
       assert.ok(q.title.includes(kind==='override'?'53%':value));
       assert.equal(hash(path.join(target,'shadow.sqlite')),before);
@@ -447,7 +448,7 @@ for(const variant of ['windows-x64','universal'])test(variant+' private picker k
   assert.equal(fs.existsSync(path.join(profile,'AGENTS.md')),false);
 });
 
-for(const patch of [0,1,2,3,4,5,6])test('Windows picker to universal and rollback from 0.9.'+patch,async()=>{
+for(const patch of [0,1,2,3,4,5,6,7])test('Windows picker to universal and rollback from 0.9.'+patch,async()=>{
   const prior='0.9.'+patch;
   const profile=join('universal upgrade '+prior,'.codex'),name='fuel-guard-preview';
   const cache=path.join(profile,'plugins/cache/created-by-me-remote',name);

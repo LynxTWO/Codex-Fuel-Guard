@@ -24,6 +24,7 @@ try{
   console.error(message);
   process.exit(1);
 }
+import {resetNotice} from './allowance.mjs';
 import {nativePreview,nativeEvent,nativeStatus} from './native-choice.mjs';
 import {applyPolicy,preview,confirmPolicy,commitDecision} from './confirmation.mjs';
 import {readSnapshot} from './snapshot.mjs';
@@ -497,6 +498,12 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         return minutes?thresholdsFor(readPolicy,minutes).join()===thresholdsFor(edited,minutes).join():
           readPolicy.creditStep===edited.creditStep;
       });
+      if(deliver&&active&&!path.relative(active.data,dir)&&event.agent_id==null&&event.agent_type==null&&
+         (event.thread_id==null||event.thread_id===id)){
+        record.state=state;
+        const request=resetNotice(record,id,now());
+        if(request)advice.push(request);
+      }
       const budgetNotice=dailyWarning(record,state,now(),id,!deliver);
       if(deliver&&session.pendingReceiptBackup){
         flushReceipt=!!budgetNotice;
@@ -808,7 +815,7 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
       allowance.policyRevision=record.day.policyRevision??0;
       for(const scope of ['thread','shared']){
         const row=record.day.overrides?.findLast?.(o=>o.scope===scope&&(scope==='shared'||o.issuer===id));
-        allowance[scope+'Grant']=row?.limit??null;
+        allowance[scope+'Grant']??=row?.limit??null;
       }
     }
     const health=failed?'unavailable':now-state.lastSample>90000?'stale':
@@ -851,7 +858,8 @@ if(isMain(process.argv[1])){
   }else if(['handoff-export','handoff-preview','handoff-apply'].includes(command)){
     await transferCommand(byProfile?active:null,command,process.argv.slice(4));
   }else if(['request-waiver','request-override','request-limit','request-reconcile'].includes(command)){
-    if(!byProfile||!active||process.argv.length!==(['request-limit','request-reconcile'].includes(command)?5:6))
+    if(!byProfile||!active||(['request-limit','request-reconcile'].includes(command)?process.argv.length!==5:
+      process.argv.length<6||process.argv.length>8))
       throw Error('Use the installed --profile command with only the requested values.');
     try{
       const saved=await requestPolicy(active,process.env.CODEX_THREAD_ID,command.slice(8),process.argv.slice(4).join(' '));

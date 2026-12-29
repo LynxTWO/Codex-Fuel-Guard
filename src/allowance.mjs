@@ -64,7 +64,7 @@ export function usable(state,now,w=weekly(state)){
 
 // Serialized by the same SQLite transaction as the observation. Each hook
 // contributes a shared account reading, never a per-session spending delta.
-export function track(record,state,now,work){
+function trackUsage(record,state,now,work){
   const {date,timeZone}=period(record,now),anchor=weekly(state),w=monitored(anchor);
   let d=record.day;
   if(d?.date===date&&d.account&&state.account!==d.account){
@@ -156,43 +156,149 @@ function applicableWaivers(record,state,now,id){
   return d.waivers.filter(w=>validWaiver(w,d,now)&&(w.scope==='shared'||w.issuer===id));
 }
 
-export function waiverChange(record,issuer,body,now,commit=false){
-  const match=/^(thread|shared) (withdraw|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)$/.exec(body);
-  if(!match)throw Error('Specify thread or shared and UTC YYYY-MM-DDTHH:mm:ssZ or withdraw');
-  const [,scope,value]=match,d=record.day;
-  const current=daily(record,record.state,now,issuer);
-  if((current.left===null&&!(value==='withdraw'&&current.status==='provisional'))||!record.accountObserved||!d.account||d.account!==record.state.account)
-    throw Error('Fresh daily accounting and matching account evidence required');
-  const previous=applicableWaivers(record,record.state,now,issuer).find(w=>w.scope===scope);
-  const withdraw=value==='withdraw';
-  if(previous&&previous.issuer!==issuer)throw Error('Only the issuer can withdraw this waiver');
-  if(!!previous!==withdraw)throw Error(previous?'Withdraw the existing waiver first':'No active waiver in this scope');
-  const until=withdraw?previous.until:Date.parse(value);
-  if(!withdraw&&(!Number.isSafeInteger(until)||new Date(until).toISOString()!==value.replace('Z','.000Z')||
-     until<=now))
-    throw Error('Use an explicit future UTC expiry');
-  const revision=(d.policyRevision??0)+1;
-  if(commit){
-    const keep=(d.waivers??[]).filter(w=>w.until>now&&w!==previous);
-    if(!withdraw)keep.push({scope,issuer,at:now,until,
-      ...(localDay(until-1,d.timeZone)!==d.date?{multiDay:true}:{})});
-    // Retire only the affected recipient's samples when removing a
-    // waiver. Active and expired entries still present are read directly.
-    for(const prior of d.waivers??[]){
-      const series=record.runway?.daily;
-      if(!series||keep.includes(prior))continue;
-      const cuts=series.cuts??=[];
-      if(prior.scope==='shared'||cuts.length>=64)delete record.runway.daily;
-      else cuts.push({issuer:prior.issuer,at:Math.min(prior.until,now)});
-    }
-    d.waivers=keep;
-    if(scope==='shared'&&record.runway)delete record.runway.daily;
-    d.policyRevision=revision;
+// A calendar boundary may be 23, 24 or 25 hours away. Search for the
+// first instant of the next local date, including skipped local midnights.
+function midnight(now,zone){
+  const date=localDay(now,zone);
+  let lo=now,hi=now+48*3600000;
+  while(hi-lo>1){
+    const mid=Math.floor((lo+hi)/2);
+    if(localDay(mid,zone)===date)lo=mid;
+    else hi=mid;
   }
-  return {action:withdraw?'withdraw':'waive',scope,day:d.date,timeZone:d.timeZone,
-    until:new Date(until).toISOString(),revision,used:current.used,limit:current.limit};
+  return hi;
+}
+const matches=(o,scope,id)=>o.scope===scope&&(scope==='shared'||o.issuer===id);
+const applies=(o,id)=>o.scope==='shared'||o.issuer===id;
+const modes=['stop','continue','ask'];
+const stamp='\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ';
+const syntax=new RegExp('^(shared|thread) (floor=(?:0|[1-9]\\d?|100)|[1-9]\\d?|100|revoke|withdraw|midnight|'+stamp+')(?: until=('+stamp+'))?(?: reset=(stop|continue|ask))?$');
+
+function active(o,d,now){
+  return o&&validSessionId(o.issuer)&&['shared','thread'].includes(o.scope)&&
+    Number.isSafeInteger(o.at)&&o.at<=now&&Number.isSafeInteger(o.until)&&now<o.until&&
+    o.until<=253402300799999&&modes.includes(o.resetPolicy)&&
+    Number.isSafeInteger(o.reset)&&o.reset>0&&
+    (Math.abs(d.reset-o.reset)<=60||o.resetPolicy==='continue'&&d.reset>o.reset)&&
+    (o.type==='waiver'||o.type==='floor'&&point(o.value)||
+      o.type==='total'&&point(o.value)&&o.value>0&&localDay(o.at,d.timeZone)===d.date);
+}
+function grant(o,d){
+  return o.type==='floor'?Math.max(0,d.carry+d.start-o.value):o.value;
+}
+function invalidate(record,o,at){
+  const series=record.runway?.daily;
+  if(!series)return;
+  const cuts=series.cuts??=[];
+  if(o.scope==='shared'||cuts.length>=64)delete record.runway.daily;
+  else cuts.push({issuer:o.issuer,at});
 }
 
+// Reconcile after the existing weekly tracker has decided the epoch.
+// A displaced timestamp alone must never carry authority into a new week.
+export function track(record,state,now,work){
+  const old=record.day,priorReset=old?.reset;
+  trackUsage(record,state,now,work);
+  const d=record.day;
+  if(!d||!old)return;
+  const same=old.account&&old.account===state.account&&!old.accountConflict&&!old.unverified&&
+    old.timeZone===d.timeZone&&record.accountObserved&&record.bucketObserved;
+  const changed=old.account===state.account&&d.reset>priorReset+60;
+  if(d!==old&&same){
+    if(old.timed?.length)d.timed=old.timed;
+    if(old.resetRequests?.length)d.resetRequests=old.resetRequests;
+    if(d.timed||d.resetRequests)d.policyRevision=old.policyRevision;
+  }
+  if(changed){
+    // Pre-0.9.8 grants and waivers lack explicit continuation consent.
+    if(d.waivers?.length)d.waivers=[];
+    for(const o of [...d.overrides].reverse()){
+      if(o.limit!=null&&d.overrides.findLast(a=>matches(a,o.scope,o.issuer))===o)
+        d.overrides.push({...o,limit:null,at:now,revision:d.overrides.length+1});
+    }
+  }
+  if(d.resetRequests)d.resetRequests=d.resetRequests.filter(o=>o.until>now);
+  if(!d.timed?.length)return;
+  const keep=[];
+  for(const o of d.timed){
+    if(o.at>now||active(o,d,now)){keep.push(o);continue;}
+    if(o.until>now&&o.resetPolicy==='ask'&&d.reset>o.reset+60&&same)
+      (d.resetRequests??=[]).push({issuer:o.issuer,scope:o.scope,until:o.until});
+    invalidate(record,o,Math.min(now,o.until));
+  }
+  if(keep.length!==d.timed.length){
+    d.timed=keep;
+    d.policyRevision=(d.policyRevision??0)+1;
+  }
+}
+
+export function resetNotice(record,id,now){
+  const d=record.day;
+  if(!record.accountObserved||d?.accountConflict||d?.account!==record.state.account||
+     !d?.resetRequests?.some(o=>o.issuer===id&&o.until>now))return;
+  d.resetRequests=d.resetRequests.filter(o=>o.issuer!==id);
+  return '[FUEL GUARD] Weekly reset ended your temporary pacing. Ask the user before renewing it. Usage retained.';
+}
+
+export function temporaryChange(record,issuer,body,now,kind,commit=false){
+  const m=syntax.exec(body);
+  if(!m||!validSessionId(issuer))throw Error('Specify scope, value, optional UTC end and reset policy');
+  const [,scope,value,end,policy='stop']=m;
+  const d=record.day,waiver=kind==='waiver',remove=value==='revoke'||value==='withdraw';
+  const current=daily(record,record.state,now,issuer);
+  if(!d||!record.accountObserved||!record.bucketObserved||!d.account||d.account!==record.state.account||d.timeZone!==localZone()||
+     (current.left===null&&!(remove&&current.status==='provisional')))
+    throw Error('Fresh daily accounting and matching account evidence required');
+  const floor=value.startsWith('floor=');
+  if(waiver!==(/T|midnight|withdraw/.test(value))||end&&!floor||remove&&m[4]||
+     !floor&&!waiver&&m[4])throw Error('Invalid temporary pacing options');
+  const selected=o=>matches(o,scope,issuer);
+  const prior=d.timed?.find(o=>selected(o)&&active(o,d,now));
+  const legacy=d.overrides.findLast(selected);
+  const oldWaiver=applicableWaivers(record,record.state,now,issuer).find(selected);
+  const oldGrant=legacy?.limit!=null?legacy:null;
+  const previous=prior??(waiver?oldWaiver:oldGrant);
+  if(remove&&(!previous||previous.issuer!==issuer||prior&&waiver!==(prior.type==='waiver')))
+    throw Error('Only the issuer can remove an active policy in this scope');
+  const explicit=waiver&&value!=='midnight'&&!remove?value:end;
+  const until=remove?(previous.until??midnight(now,d.timeZone)):
+    explicit?Date.parse(explicit):midnight(now,d.timeZone);
+  if(!Number.isSafeInteger(until)||until<=now||explicit&&new Date(until).toISOString()!==explicit.replace('Z','.000Z'))
+    throw Error('Use a future UTC expiry');
+  const type=waiver?'waiver':floor?'floor':'total';
+  const amount=waiver||remove?undefined:Number(floor?value.slice(6):value);
+  if(!remove&&(floor&&amount>d.low||type==='total'&&amount<=settings(d).dailyLimit))
+    throw Error('Use a floor at or below the weekly low or a total above the daily limit');
+  const next={scope,issuer,type,value:amount,until,resetPolicy:policy,reset:d.reset,at:now};
+  if(!remove&&prior&&prior.issuer===issuer&&prior.until===until&&prior.resetPolicy===policy&&
+     (prior.type===type&&prior.value===amount||type==='total'&&prior.type==='floor'&&grant(prior,d)===amount))
+    throw Error('This policy is already in effect');
+  const replaced=[];
+  if(prior)replaced.push({type:prior.type,value:prior.value,until:prior.until,resetPolicy:prior.resetPolicy});
+  if(oldGrant&&(!remove||!waiver))replaced.push({type:'total',value:oldGrant.limit,until:midnight(now,d.timeZone),resetPolicy:'stop'});
+  if(oldWaiver&&(!remove||waiver))replaced.push({type:'waiver',until:oldWaiver.until,resetPolicy:'stop'});
+  const target=commit?record:{...record,day:structuredClone(d),runway:undefined};
+  const day=target.day;
+  day.timed=(day.timed??[]).filter(o=>!selected(o)&&now<o.until);
+  if(!remove)day.timed.push(next);
+  if(day.resetRequests)day.resetRequests=day.resetRequests.filter(o=>!selected(o));
+  if(day.waivers&&(!remove||waiver))day.waivers=day.waivers.filter(o=>!selected(o));
+  if(oldGrant&&(!remove||!waiver))day.overrides.push({scope,issuer,at:now,date:d.date,limit:null,revision:day.overrides.length+1});
+  invalidate(target,next,now);
+  const revision=day.policyRevision=(day.policyRevision??0)+1;
+  const after=daily(target,target.state,now,issuer);
+  const view=(a,limit)=>({grant:limit,limit:a.limit,left:a.left,floor:a.floor});
+  const total=remove||waiver?null:grant(next,d);
+  return {scope,action:remove?value:waiver?'waive':'grant',day:d.date,timeZone:d.timeZone,
+    until:new Date(until).toISOString(),resetPolicy:remove?null:policy,replaced,
+    before:view(current,prior?grant(prior,d):oldGrant?.limit??null),after:view(after,total),
+    scopeFloor:total===null?null:weeklyFloor(d.low,current.used,total),revision,
+    used:current.used,limit:current.limit,otherWaiver:after.waivers?.some(w=>w.scope!==scope)??false};
+}
+
+export function waiverChange(record,id,body,now,commit=false){
+  return temporaryChange(record,id,body,now,'waiver',commit);
+}
 export function daily(record,state,now,id){
   const {date,timeZone}=period(record,now),d=record.day;
   const absent={date,timeZone,status:'uninitialized',left:null};
@@ -209,16 +315,28 @@ export function daily(record,state,now,id){
     return {...absent,status:'unknown',reason:'invalid-daily-state'};
   const latest=scope=>d.overrides.findLast(o=>o.scope===scope&&(scope==='shared'||o.issuer===id));
   const shared=latest('shared'),thread=latest('thread');
-  const limit=Math.max(base,shared?.limit??0,thread?.limit??0);
+  const policies=record.accountObserved&&record.bucketObserved&&!d.provisional&&!d.accountConflict&&
+    d.account&&d.account===state.account&&d.timeZone===localZone()&&date===d.date?
+    (d.timed??[]).filter(o=>applies(o,id)&&active(o,d,now)):[];
+  const grants=policies.filter(o=>o.type!=='waiver').map(o=>grant(o,d));
+  const limit=Math.max(grants.length?0:base,shared?.limit??0,thread?.limit??0,...grants);
   const used=d.carry+d.start-d.low;
   const valid=!record.failed&&date===d.date&&!d.accountConflict&&(!d.account||state.account===d.account)&&usable(state,now,monitored(weekly(state)))&&
     d.seen===monitored(weekly(state)).seenAt&&Math.abs(weekly(state).resetsAt-d.reset)<=60;
   const waivers=valid?applicableWaivers(record,state,now,id).map(({scope,until})=>({scope,until})):[];
-  if(d.provisional)return {...absent,...(waivers.length?{waivers}:{}),status:valid?'provisional':'unknown',reason:'reset-gap',
+  if(valid)for(const o of policies)if(o.type==='waiver')waivers.push({scope:o.scope,until:o.until});
+  if(d.provisional)return {...absent,status:valid?'provisional':'unknown',reason:'reset-gap',
+    ...(d.timed?.some(o=>applies(o,id)&&active(o,d,now))?{temporarySuspended:true}:{}),
     baseline:d.baseline,low:d.low,used,limit,reset:d.reset,floor:null,
     observedReset:valid?monitored(weekly(state)).resetsAt:null,needsReconciliation:true};
   const left=valid?Math.max(0,limit-used):null;
+  const terms=policies.map(({scope,type,value,until,resetPolicy})=>({scope,type,value,until,resetPolicy}));
+  const effective=scope=>{
+    const row=policies.find(o=>o.scope===scope&&o.type!=='waiver');
+    return row?grant(row,d):latest(scope)?.limit??null;
+  };
   return {date,timeZone,...(waivers.length?{waivers}:{}),status:!valid?'unknown':waivers.length?'waived':left===0?'limit-reached':'active',
+    ...(terms.length?{policies:terms,sharedGrant:effective('shared'),threadGrant:effective('thread')}:{}),
     baseline:d.baseline,low:d.low,reset:d.reset,used,limit,left,
     floor:valid?weeklyFloor(d.low,used,limit):null,
     overrides:d.overrides,reconciled:d.reconciled,revision:Math.max(shared?.revision??0,thread?.revision??0)};
@@ -289,7 +407,7 @@ export function dailyWarning(record,state,now,id,shadow=false){
   if(prior?.threshold<=threshold&&(prior.limit===d.limit||
      (prior.limit===undefined&&prior.revision===d.revision)))return;
   receipts[id]={revision:d.revision,threshold,limit:d.limit};
-  const action=threshold===0?'Honor existing user authorization, including applicable ledger waivers. Ask only if further spending is not already authorized.':
+  const action=threshold===0?'Honor existing user authorization and independent limits. Superseded plugin records do not grant permission. Ask only if further spending is not already authorized.':
     threshold===2?'Checkpoint before substantial work.':'Avoid expanding scope.';
   return {key:'daily',threshold,text:'[FUEL GUARD] Shared daily allowance '+d.left+
     ' points left ('+d.used+'/'+d.limit+' used, '+d.timeZone+'). '+action};

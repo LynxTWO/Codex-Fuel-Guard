@@ -1,10 +1,12 @@
-# Fuel Guard 0.9.7 · Development build
+# Fuel Guard 0.9.8 · Development build
 
 ![Fuel Guard](assets/icon.png)
 
 Fuel Guard adds quota warnings to ongoing Codex tasks. It observes the signed-in account at session start, prompt submission and tool completion. A tool-free stretch can pass a threshold before there is an opportunity to warn. No daemon, monitoring inference or separate API key is required.
 
 **[Browse GitHub releases](https://github.com/tuhs1985/Codex-Fuel-Guard/releases)** · [MIT license](LICENSE) · [Roadmap through 1.0.1](https://github.com/tuhs1985/Codex-Fuel-Guard/blob/master/openspec/changes/qualify-platforms-through-1-0-0/tasks.md)
+
+Version 0.9.8 adds [timed weekly floors and reset decisions](docs/settings.md#timed-floors-and-weekly-resets). A new shared policy replaces the old shared deadline and reset choice. Thread policies stay separate. Omitted time means local midnight. No change purchases credits or interrupts a task.
 
 Version 0.9.7 adds an experimental [native Codex choice](docs/settings.md#using-a-phone) for temporary advisory preferences on desktop and phone. The host must supply both matching hook events. [Display checks and compatibility](docs/compatibility.md#phone-requests) explain the limits and desktop fallback.
 

@@ -125,8 +125,11 @@ export function project(record,state,now,id,d=daily(record,state,now,id)){
       if(d.status!=='active'||d.timeZone!==localZone()||d.left===null)continue;
       since=Math.max(record.day.handoff?.appliedAt??0,d.reconciled?.at??0);
       if(Array.isArray(s.cuts))for(const cut of s.cuts)if(cut?.issuer===id)since=Math.max(since,cut.at);
-      for(const o of d.overrides)if(o.scope==='shared'||o.issuer===id)since=Math.max(since,o.at);
-      for(const w of record.day.waivers??[])if(w.scope==='shared'||w.issuer===id)since=Math.max(since,w.until);
+      const applies=o=>o.scope==='shared'||o.issuer===id;
+      for(const o of d.overrides)if(applies(o))since=Math.max(since,o.at);
+      for(const o of record.day.timed??[])if(applies(o))
+        since=Math.max(since,o.until<=now?o.until:o.at);
+      for(const w of record.day.waivers??[])if(applies(w))since=Math.max(since,w.until);
     }
     if(!s.points.every(p=>Array.isArray(p)&&p.length===2&&Number.isSafeInteger(p[0])&&
       (name!=='daily'||Number.isSafeInteger(p[1]))))continue;

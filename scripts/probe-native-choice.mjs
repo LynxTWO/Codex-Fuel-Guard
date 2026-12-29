@@ -25,7 +25,7 @@ const model={slug:'gpt-5.4',display_name:'Fixture',description:'Local only',
   supports_reasoning_summaries:false,supports_parallel_tool_calls:false};
 let calls=0,starts=0,held,error,completion,threadId,questions,steering,received=false,output;
 const choices=[],messages=[];
-const active={id:'fuel-guard-preview@fixture',version:'0.9.7',data:path.join(lab,'store')};
+const active={id:'fuel-guard-preview@fixture',version:'0.9.8',data:path.join(lab,'store')};
 const now=Date.now();
 const reading={accountId:'fixture',rateLimits:{limitId:'codex',planType:'pro',
   primary:{windowDurationMins:10080,usedPercent:20,resetsAt:Math.floor(now/1000)+604800}}};

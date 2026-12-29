@@ -22,11 +22,29 @@ Alerts require the whole binding range to be within ten minutes. An ordinary war
 
 In 0.9.7 ask “Use Fuel Override to check native choice delivery without changing my settings.” Choose **Verify delivery** and check that Fuel Status reports `verified` for the same reference. This test cannot change your allowance. To review an actual preference, try “Use Fuel Override to show a native choice for a shared 20-point daily total.” A preview alone leaves policy unchanged.
 
-The default option keeps your setting. Review the scope, effect and expiry, then select **Apply change** once. Nothing needs copying. The five-minute review expires early if the proposal or accounting changes. Fuel Status must show `applied` for the same reference and the expected revision and policy. If your reply was lost, check status before requesting anything else. No automatic retry or second dialog.
+The default option keeps your setting. Review the scope, effect and expiry, then select the appropriate apply option once. Nothing needs copying. The five-minute review expires early if the proposal or accounting changes. Fuel Status must show `applied` for the same reference and the expected revision and policy. If your reply was lost, check status before requesting anything else. No automatic retry or second dialog.
 
 This experimental path relies on the normal Codex client and both trusted hooks. A chat message alone, generic approval, script flag or copied reference is insufficient. The plugin cannot distinguish a human click from a client that can supply both matching events. Only use it on a trusted host. Choices adjust local advice only. They cannot purchase credits or override independent instructions.
 
 If the host lacks the question tool or does not deliver a matching reply, request desktop review separately when ready. The original desktop dialog remains mandatory to relax a persistent limit or reconcile a provisional reset gap. Before leaving, you can approve a time-limited waiver there. If you already have trusted remote desktop access, you can operate that same dialog yourself. Otherwise wait until you are back. Nothing queues for later approval. If a request times out or the connection drops, check Fuel Status before considering another request. Monitoring continues at normal hook boundaries.
+
+## Timed floors and weekly resets
+
+In 0.9.8 ask “Set a shared 3% weekly floor until 6 p.m. today.” Review the old terms, new scope, local and UTC expiry and weekly reset behavior. A new confirmed decision replaces all earlier terms in its scope, including overlapping pre-upgrade grants and waivers. Explicit removal remains issuer-only. A different main chat can propose a new shared policy for review. Cancellation preserves the current policy. Removing the replacement never restores the old policy.
+
+When the deadline is omitted, use the next local midnight, even on a short or long daylight-saving day. A fresh request never inherits an old time or reset selection. Resolve explicit dates and times in the user's local zone before converting to UTC. Clarify ambiguous clock times. For instance, on December 29, 2026 in New York, 18:00 is 23:00 UTC. Preview with `preview-popup --profile override shared floor=3 until=2026-12-29T23:00:00Z` using a future date for actual requests. Waivers use `preview-popup --profile waiver shared midnight` or an absolute UTC time instead of midnight. The same trailing arguments work for desktop review.
+
+| Weekly reset choice | Effect at a confirmed weekly reset |
+| --- | --- |
+| Stop (default) | End the override and return to other applicable guidance. |
+| Continue | Keep the absolute weekly floor or unrestricted daily pacing through resets until expiry. This can use the new allowance. |
+| Ask | End the override and request a new choice once at the issuing chat's next eligible hook before expiry. No automatic extension. |
+
+The native question offers those choices for floors and waivers. To review one explicit policy append `reset=stop`, `reset=continue` or `reset=ask`. The desktop dialog uses stop when omitted. Numeric daily totals are limited to this day and stop at reset. Uncertain resets suspend guidance pending verified accounting. A five-hour reset or credit change has no effect on this choice.
+
+Fuel Status is authoritative for local plugin policy. Read `daily.policies` for type, scope, value, until (Unix milliseconds) and resetPolicy. A weekly floor measures remaining points above the period's low-water threshold. Its daily equivalent can exceed 100 after a reset because earlier spending is retained. A waiver in another scope can still suspend pacing. Shared and thread grants use the larger applicable total. The plugin evaluates deadlines at reads and existing callbacks. It never interrupts a turn. External ledger copies are audit records. Independent user restrictions, actual provider limits and task permissions still apply.
+
+Older builds cannot enforce 0.9.8 timed policies. For rollback preserve the ledger and backup, verify usage, and review any desired policy afresh. Never restore a superseded authorization from an old snapshot.
 
 ## Daily waivers
 
@@ -42,7 +60,7 @@ Check daily.policyRevision and daily.waivers in local status. Each until value i
 
 Run `setup --profile` from the installed skill for local status and hook inspection. Review prerequisites, coverage, local day and preferences. Cancel by submitting nothing. On first use leave prior spending unknown until verified reconciliation or a new observed day. Missing CLI rows leave live desktop trust unverified.
 
-Use `preview-override --profile thread 18` for a total of 18 points, `preview-override --profile shared floor=40` to translate a weekly floor once, or replace the value with `revoke`. Check the selected grant and effective total separately. A larger grant can mask a change. Only the issuer can replace or revoke a grant through this flow. Revoke before reducing it. Grants expire at the ledger's local day rollover. A floor is converted once and does not track later resets. Independent limits still apply.
+Use `preview-override --profile thread 18` for a daily total of 18 points or `preview-override --profile shared floor=40` for a weekly floor. Use `revoke` from the issuing chat to remove a grant. Check both the selected policy and the effective budget. Other scopes may still apply.
 
 Use `request-override --profile SCOPE VALUE` to present a temporary grant or revocation. For a permanent increase or disabling an existing daily limit use `request-limit --profile VALUE` separately. Check daily.policyRevision, threadGrant, sharedGrant, limit and left using read-only status after a decision. No model response, command switch or pasted permission string approves a request.
 

@@ -87,9 +87,9 @@ The 0.9.5 readiness run closes the outstanding setup fixture work. See [first us
 
 ## 5C. 0.9.8 — Timed floors and reset policies
 
-- [ ] 5C.1 Implement scoped replacement, timed floors and waivers, local expiry, reset handling, metering, recovery and status.
-- [ ] 5C.2 Bind the full change to native and desktop review, surface displaced terms and update skill and ledger guidance.
-- [ ] 5C.3 Exercise overlap, expiry, resets, restart, scope, concurrency and stale approvals offline.
+- [x] 5C.1 Implement scoped replacement, timed floors and waivers, local expiry, reset handling, metering, recovery and status.
+- [x] 5C.2 Bind the full change to native and desktop review, surface displaced terms and update skill and ledger guidance.
+- [x] 5C.3 Exercise overlap, expiry, resets, restart, scope, concurrency and stale approvals offline.
 - [ ] 5C.4 Qualify Windows and universal packages including rollback from 0.9.7 and record evidence and limitations.
 - [ ] 5C.5 Verify paired Desktop and phone behavior on an isolated 0.9.8 profile without touching live 0.9.7.
 

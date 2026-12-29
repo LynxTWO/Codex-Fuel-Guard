@@ -284,7 +284,9 @@ test('provisional tracking preserves withdrawal and counts declines through orig
   };
   step(0,98,old);
   waiverChange(r,'fixture-user','shared 2026-12-20T01:00:00Z',at,true);
-  assert.equal(step(20000,94,later).waivers.length,1);
+  const uncertain=step(20000,94,later);
+  assert.equal(uncertain.status,'provisional');
+  assert.equal(uncertain.waivers,undefined);
   waiverChange(r,'fixture-user','shared withdraw',at+20000,true);
   const d=step(61000,91,later);
   assert.equal(d.waivers,undefined);

@@ -77,7 +77,7 @@ results.functional=results.functional&&results.quota&&results.forecast;
 step('handoff',['scripts/stress-handoff.mjs']);
 step('mutations',['scripts/mutations.mjs'],t=>{
   const match=t.match(/Mutations detected (\d+)\/(\d+)/);
-  return {valid:!!match&&Number(match[1])>=43&&match[1]===match[2],score:match?.[0]};
+  return {valid:!!match&&Number(match[1])>=47&&match[1]===match[2],score:match?.[0]};
 });
 if(full||opts.package){
   for(const target of [...selected,'universal']){

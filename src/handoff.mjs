@@ -162,7 +162,7 @@ function plan(record,active,fresh,code,now,issued){
   // A new minimum, policy, different local installation or transfer invalidates consent.
   const binding=tag(['confirm',active.id,active.version,active.data,code,issued,
     local.match,local.opened,local.periods,d.policyRevision,d.unverified,d.reconciled,
-    d.overrides,d.waivers,d.handoff,settings(d)]);
+    d.overrides,d.waivers,d.timed,d.handoff,settings(d)]);
   const confirmation='same-account-'+issued+'-'+binding;
   const expiresAt=validity(d,issued);
   return {view:{...result,status:'review',confirmation,expiresAt},opened};

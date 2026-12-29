@@ -81,5 +81,11 @@
   "native-ack-loss": "native receipt survives",
   "native-contention": "native competing writers",
   "native-calendar": "native consumption rechecks",
-  "native-privacy": "native delivery check correlates"
+  "native-privacy": "native delivery check correlates",
+  "timed-overlap": "timed legacy overlap",
+  "timed-calendar": "timed DST midnight",
+  "timed-reset": "timed weekly reset policies",
+  "timed-expiry": "timed reset coinciding",
+  "timed-replacement": "timed scope replacement",
+  "timed-review": "timed review rejects"
 }

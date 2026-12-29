@@ -49,7 +49,7 @@ test('24 hours without hooks offers no continuous coverage and coalesces first f
   assert.ok(!JSON.stringify(r).includes('DO-NOT-STORE'));
   assert.equal(report(day,peer).observation.status,'unobserved');
 });
-test('restart and compaction boundaries preserve scoped permissions until local midnight',async t=>{
+test('restart and compaction boundaries preserve scoped permissions until weekly reset or local midnight',async t=>{
   const {run,report,dir}=setup(t);
   const end=base/1000+60;
   await run(0,60,root,70,end);
@@ -59,9 +59,11 @@ test('restart and compaction boundaries preserve scoped permissions until local 
   for(const hook_event_name of ['PreCompact','PostCompact']){
     assert.equal(await observe({...event(),hook_event_name},{dir,read:()=>assert.fail('no read')}),undefined);
   }
+  assert.equal(report(21000).daily.left,16);
+  assert.equal(report(21000,child).daily.left,9);
   await Promise.all([root,child].map(id=>run(80000,60,id,96)));
   assert.equal(report(80000).daily.used,10);
-  assert.equal(report(80000).daily.left,12);
+  assert.equal(report(80000).daily.left,5);
   assert.equal(report(80000,child).daily.left,5);
   assert.equal(report(80000).daily.overrides[1].limit,null);
   assert.equal(report(80000).observation.maxHookGapMs,80000);
