@@ -382,3 +382,32 @@ test('an impossible future reservation cannot indefinitely freeze the profile',a
   assert.equal(f.report().daily.used,15);
   assert.equal(f.sql(db=>db.prepare('SELECT count(*) AS n FROM refresh').get().n),0);
 });
+
+if(process.platform==='win32')test('Windows writer notifies only after commit and never replaces an existing marker',async t=>{
+  const f=await setup(t),marker=path.join(f.dir,'writer-ready');
+  assert.ok(!fs.existsSync(marker));
+  const write=fs.writeFileSync;
+  let signals=0,released=false;
+  t.mock.method(fs,'writeFileSync',function(file,...args){
+    if(file===marker){
+      signals++;
+      f.sql(db=>db.exec('BEGIN IMMEDIATE; ROLLBACK'));
+      released=true;
+    }
+    return write.call(this,file,...args);
+  });
+  await f.send(async()=>sample(25));
+  assert.equal(signals,1);
+  assert.equal(released,true);
+  assert.ok(!fs.existsSync(marker));
+  write(marker,'sentinel',{flag:'wx'});
+  f.advance();
+  const other=async()=>sample(20);
+  // Invalidate the cache as a settings write would do.
+  f.sql(db=>db.exec("UPDATE cache SET body=json_set(body,'$.at',0)"));
+  await f.send(other);
+  assert.equal(signals,2);
+  assert.equal(fs.readFileSync(marker,'utf8'),'sentinel');
+  assert.equal(f.report().daily.used,20);
+  assert.equal(f.out.filter(([,s])=>s.includes('0 points left')).length,1);
+});

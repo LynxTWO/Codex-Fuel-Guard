@@ -166,6 +166,18 @@ async function refresh(read,end,timing){
   }finally{clearTimeout(timer);}
 }
 
+// A WAL write can wake peers *before* Windows has flushed the commit.
+// Signal after the writer is free. Never open or remove an existing path.
+// A stale marker, a denied directory or a lost event leaves timer retries.
+function notifyWriter(dir,stats,token){
+  if(process.platform!=='win32'||!(token||stats.busyRetries))return;
+  const file=path.join(dir,'writer-ready');
+  try{
+    fs.writeFileSync(file,'',{flag:'wx',mode:0o600});
+    fs.unlinkSync(file);
+  }catch{/* A committed receipt is final even if notification fails. */}
+}
+
 // Windows can round every timer to the same ~16 ms tick. Listen only while
 // contended, and watch the directory so SQLite can replace the WAL freely.
 // A notification is a retry hint, never evidence of lock ownership.
@@ -178,7 +190,7 @@ function writerWake(dir){
   function listen(){
     try{
       const current=fs.watch(dir,{persistent:false},(_,name)=>{
-        if(name!=='shadow.sqlite-wal'||current!==watcher)return;
+        if(name!=='writer-ready'||current!==watcher)return;
         close();
         wake?.();
       });
@@ -189,10 +201,10 @@ function writerWake(dir){
     }catch{enabled=false;} // Directory monitoring can be denied or unsupported.
   }
   function wait(ms,attempt){
-    // One wake per subscription. Stagger rearming so a flurry of WAL writes
-    // doesn't wake every losing contender on every page of the next commit.
+    // One wake per subscription. Stagger rearming so every commit
+    // need not wake every losing contender.
     // Skip the often-aligned low two bits of Windows process IDs.
-    if(enabled&&!watcher&&(attempt===1||((process.pid>>>2)+attempt)%4===0))listen();
+    if(enabled&&!watcher&&(attempt===1||((process.pid>>>2)+attempt)%2===0))listen();
     return new Promise(resolve=>{
       const timer=setTimeout(done,ms);
       function done(){
@@ -736,6 +748,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     checkpointDay(dir,record,undefined,{flushReceipt,end});
     if(prior!==record.recoveryDigest)put.run(JSON.stringify({...record,state}));
     commit(db,stats);
+    notifyWriter(dir,stats,token);
     // A durable receipt is final, even if a blocking flush ran over budget.
     // Count the overrun separately without retrying or refunding the output.
     if(performance.now()>end)recordMetric(dir,now(),{
