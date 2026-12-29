@@ -712,9 +712,9 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID,options
 function accountReport(dir,now,id,options){
   let direct=readReport(dir,now,id,options);
   // Recovery JSON is atomically replaced just before the SQLite commit.
-  // Reopen once if a writer crossed our snapshot. Persistent conflicts
-  // still fail closed without modifying either copy.
-  if(direct.recovery==='conflict')direct=readReport(dir,now,id,options);
+  // Reopen once if a writer crossed our snapshot or briefly locked it.
+  // A persistent mismatch or lock still withholds the balance.
+  if(direct.recovery==='conflict'||direct.reason==='busy')direct=readReport(dir,now,id,options);
   if(direct.reason!=='access-or-open-denied'||!fs.existsSync(database(dir)))return direct;
   try{
     const report=readSnapshot(dir,tmp=>readReport(tmp,now,id,{...options,probe:false}));

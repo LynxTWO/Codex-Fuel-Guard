@@ -270,3 +270,30 @@ test('credit-only invalidation cannot postpone an unrelated urgent weekly adviso
   assert.equal(out.length,1);
   assert.equal(reads,2);
 });
+
+test('doctor retries one brief SQLite lock but still reports a persistent writer',async t=>{
+  const dir=profile(t);
+  await observe(event,{dir,initialize:true,now:()=>base,read:async()=>snapshot(60)});
+  const writer=new DatabaseSync(path.join(dir,'shadow.sqlite'));
+  const file=writer.location();
+  const close=DatabaseSync.prototype.close;
+  let attempts=0;
+  t.mock.method(DatabaseSync.prototype,'close',function(...args){
+    const pin=this!==writer&&this.location()===file;
+    const value=close.call(this,...args);
+    if(pin&&++attempts===1)writer.exec('COMMIT');
+    return value;
+  });
+  try{
+    writer.exec('PRAGMA journal_mode=DELETE; BEGIN EXCLUSIVE');
+    const fresh=doctor(dir,base);
+    assert.equal(fresh.health,'healthy');
+    assert.equal(fresh.daily.baseline,60);
+    assert.equal(attempts,2);
+    writer.exec('BEGIN EXCLUSIVE');
+    const held=doctor(dir,base);
+    assert.equal(held.reason,'busy');
+    assert.equal(held.daily,undefined);
+    assert.equal(attempts,4);
+  }finally{writer.close();}
+});

@@ -68,5 +68,6 @@
   "provisional-cache-expiry": "tentative weekly observation does not hide expiry",
   "legacy-cache-marker": "older cache with a late write marker",
   "credit-edit-weekly": "credit-only invalidation cannot postpone",
+  "doctor-transient-lock": "doctor retries one brief SQLite lock",
   "writer-spin": "a held WAL writer must time out without spinning"
 }

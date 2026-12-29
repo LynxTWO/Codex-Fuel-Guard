@@ -5,6 +5,7 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const cases=[
+  ['plugin',"||direct.reason==='busy'","","concurrency","doctor retries one brief SQLite lock"],
   ['plugin','record.failed?record.at:guard.state.lastSample','record.at','concurrency','older cache with a late write marker'],
   ['plugin','!expired&&!recoveredClock','!expired','concurrency','same tick invalidation retries'],
   ['plugin','monitored(w).available&&w.resetsAt','w.available&&w.resetsAt','concurrency','tentative weekly observation'],

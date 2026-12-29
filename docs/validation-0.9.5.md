@@ -52,7 +52,7 @@ Run from a clean checkout on Windows with Node 24 and the Codex CLI. These tests
 
 ```powershell
 node --test --test-concurrency=1 test/concurrency.test.mjs test/plugin.test.mjs
-node --test --test-name-pattern='pinned WAL' test/stress/allowance.mjs
+node --test --test-name-pattern='pinned WAL|doctor cannot mix' test/stress/allowance.mjs
 node scripts/qualify.mjs --variant=universal --require=alpha
 node scripts/qualify.mjs --variant=catalog --target=windows-x64 --require=beta
 node scripts/probe-universal.mjs (Get-Command codex.exe).Source
@@ -70,8 +70,22 @@ Preserve `.local/qualification` between runs. The second invocation replaces the
 | Universal alpha | 1,826 ms | 1,892 ms | 48/48 | 0 |
 | Windows catalog beta | 1,843 ms | 1,898 ms | 48/48 | 0 |
 
-The universal picker SHA-256 is `f9766bf5d41c9acae570d5eddd3fe2a833c78ca3518de7b1d5161f9e4ec696cc`. The Windows catalog SHA-256 is `82ae4e83cbce100a4046e3e9979d0ce0523c2d5098f842918a4ea9a2caae73ad`. Independent rebuilds matched. Across the six ZIPs only `core.mjs`, `credits.mjs` and `plugin.mjs` changed. Hook commands, permissions, manifests and database schema stayed the same.
+The intermediate universal picker SHA-256 at `5c81332` is `f9766bf5d41c9acae570d5eddd3fe2a833c78ca3518de7b1d5161f9e4ec696cc`. The intermediate Windows catalog SHA-256 is `82ae4e83cbce100a4046e3e9979d0ce0523c2d5098f842918a4ea9a2caae73ad`. Independent rebuilds matched. Across the six ZIPs only `core.mjs`, `credits.mjs` and `plugin.mjs` changed. Hook commands, permissions, manifests and database schema stayed the same.
 
 The optional CLI probes used Codex 0.180.0-alpha.5.1. One worker probe completed its scenarios but failed cleanup with `EPERM`. The temporary profile contained a plugin sync lock and read-only Git pack files. The exact handle owner was unverified. Both probes now restrict Git transports to local files. Only the worker fixture disables plugins. Six consecutive worker reruns completed all three scenarios and cleanup. The discovery probe still found three untrusted hooks and four enabled skills on two launches. Codex skipped PATH aliases under the temporary home. The three launch checks, status and doctor binding passed.
 
 These results cover isolated Windows fixtures. A successful output write cannot establish model receipt or guarantee exactly-once delivery across a crash between output and the final commit. No hosted model, live upgrade, hook trust change, CI result, native Unix qualification or stable promotion was part of this audit.
+
+### Follow-up on short reader locks
+
+In ten additional Windows overlap trials, one of 727 Doctor reads returned busy during concurrent hooks and passive WAL checkpoints. A controlled exclusive writer established that the old diagnostic could report unavailable even when the lock cleared as the first connection closed. Doctor now makes at most one immediate retry for either a busy database or a recovery mismatch. It does not add a blocking SQLite timeout. Continuously held locks remain visible with no spendable balance.
+
+After the change, 20 Windows trials with 2,900 callbacks, 100 synthetic reads, 1,444 Doctor checks and 977 passive checkpoints produced zero mixed reports, busy diagnostics or integrity failures. This finite run cannot guarantee a future read will never be busy. The automated stress suite now overlaps passive checkpoints and real hook processes with repeated Doctor reads. It checks accounting consistency and safely unavailable results. A deterministic regression covers both the released and retained lock.
+
+The original universal archive failed 13 of the expanded 14 concurrency checks. The updated universal archive passed all 14 and seven additional process and lock checks. The current candidate SHA-256 values supersede the intermediate builds above.
+
+| Archive | SHA-256 |
+| --- | --- |
+| Universal picker | `bc1bc37c237629786dedf2f6cd5c4799c66948e933da8967debc8f570dffe982` |
+| Windows catalog | `c49aa78d6cacfbf96fea3593a95a32bee31d50516226d7cafb617e68a0540816` |
+| Windows picker | `11dbd463d09910b7c26f4b25a43cf1bff354f7e0f6b6992d8cbfedccafef7c96` |

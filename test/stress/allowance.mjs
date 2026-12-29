@@ -47,6 +47,21 @@ async function worker({id,n,at,action,delay=350}){
   const delivered=[];
   const started=performance.now();let beforeRead=0;
   try{
+    if(action==='checkpoint'){
+      const db=new DatabaseSync(file(dir));
+      let checks=0;
+      try{
+        for(let i=0;i<20;i++){
+          try{
+            const result=db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get();
+            if(!result.busy)checks++;
+          }catch(e){if((e.errcode&255)!==5)throw e;}
+          await wait(3);
+        }
+      }finally{db.close();}
+      console.log(JSON.stringify({checks}));
+      return;
+    }
     if(action==='override'){
       changeAllowance(dir,{date:'2026-12-13',scope:'thread',issuer:id,authorized:true,limit:20},at);
     }else{
@@ -120,6 +135,42 @@ test('24 simultaneous hooks, repeated identities, scoped overrides and a single 
   assert.equal(doctor(dir,base+61000,root).daily.left,0);
   assert.equal(doctor(dir,base+61000,'fixture-3').daily.left,5);
 });
+test('doctor cannot mix generations under concurrent WAL checkpoints and hook bursts',async t=>{
+  const dir=temp(t),amounts=[32,20,17,10,5];
+  await sample(dir,amounts[0],base);
+  let checked=0,unavailable=0,checkpoints=0;
+  for(let i=1;i<amounts.length;i++){
+    const at=base+15000*i,seen=[];
+    const jobs=[child(dir,{id:root,action:'checkpoint'}),
+      ...Array.from({length:12},(_,j)=>child(dir,{id:'reader-'+j%4,n:amounts[i],at,delay:60}))];
+    const timer=setInterval(()=>seen.push(doctor(dir,at,'reader-0')),5);
+    let rows;
+    try{rows=await Promise.all(jobs);}finally{clearInterval(timer);}
+    assert.deepEqual(rows.filter(x=>x.error),[]);
+    checkpoints+=rows.shift().checks;
+    assert.equal(rows.filter(x=>x.delivered.length===1).length,4);
+    assert.ok(seen.length>0);
+    for(const r of seen){
+      if(r.reason==='busy'||r.recovery==='conflict'){
+        assert.ok(r.daily?.left==null);
+        unavailable++;
+        continue;
+      }
+      assert.equal(r.health,'healthy');
+      assert.ok([at-15000,at].includes(r.sample));
+      const n=amounts[(r.sample-base)/15000];
+      assert.equal(r.windows[0].remaining,n);
+      assert.equal(r.daily.used,32-n);
+      assert.ok(r.observation.at==null||r.observation.at<=r.sample);
+      checked++;
+    }
+    assert.equal(doctor(dir,at).daily.used,32-amounts[i]);
+  }
+  console.log({checked,unavailable,checkpoints});
+  assert.ok(checked>0&&checkpoints>0);
+  assert.equal(fs.readFileSync(path.join(dir,'reads'),'utf8'),'xxxx');
+});
+
 test('pinned WAL reader, lost outage output and policy invalidation serialize overlapping processes',async t=>{
   const dir=temp(t),reads=()=>fs.readFileSync(path.join(dir,'reads'),'utf8');
   await sample(dir,69,base);
