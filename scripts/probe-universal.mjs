@@ -28,6 +28,10 @@ try{
       if(process.env[key])env[key]=process.env[key];
     env.PATH=[path.dirname(cli),path.join(env.SystemRoot,'System32'),env.SystemRoot].join(';');
   }
+  // A background plugin clone can outlive the disposable app-server
+  // and leave Windows Git pack files in use during teardown.
+  env.GIT_ALLOW_PROTOCOL='file';
+  env.GIT_TERMINAL_PROMPT='0';
   for(const key of Object.keys(process.env))delete process.env[key];
   Object.assign(process.env,env);
   for(const dir of [cwd,profile,env.APPDATA,env.LOCALAPPDATA])fs.mkdirSync(dir,{recursive:true});

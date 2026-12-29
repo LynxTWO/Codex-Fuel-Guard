@@ -27,6 +27,10 @@ if(process.platform==='win32'){
     if(process.env[key])env[key]=process.env[key];
   env.PATH=[path.dirname(cli),path.join(env.SystemRoot,'System32'),env.SystemRoot].join(';');
 }
+// A background plugin clone can outlive the disposable app-server
+// and leave Windows Git pack files in use during teardown.
+env.GIT_ALLOW_PROTOCOL='file';
+env.GIT_TERMINAL_PROMPT='0';
 for(const k of Object.keys(process.env))delete process.env[k];
 Object.assign(process.env,env);
 process.chdir(cwd);
@@ -196,7 +200,8 @@ try{
   await once(server,'listening');
   fs.writeFileSync(path.join(profile,'config.toml'),[
     'model_provider = "fg_fixture"','model = "gpt-5.4"','web_search = "disabled"',
-    '[analytics]','enabled = false','[model_providers.fg_fixture]','name = "Fixture"',
+    '[analytics]','enabled = false','[features]','plugins = false','remote_plugin = false',
+    '[model_providers.fg_fixture]','name = "Fixture"',
     'base_url = "http://127.0.0.1:'+server.address().port+'/v1"',
     'wire_api = "responses"','requires_openai_auth = false','supports_websockets = false',
     'request_max_retries = 0','stream_max_retries = 0','stream_idle_timeout_ms = 5000'
