@@ -377,7 +377,8 @@ test('a Windows clock tick between processes cannot displace an active reader',a
 test('an impossible future reservation cannot indefinitely freeze the profile',async t=>{
   const f=await setup(t);
   f.sql(db=>db.prepare("INSERT INTO refresh VALUES(1,'future',?)").run(Date.now()+3600000));
-  await f.send(async()=>sample(25));
+  await assert.doesNotReject(f.send(async()=>sample(25)),
+    'A corrupt future lease must be reclaimed within this hook');
   assert.equal(f.report().daily.used,15);
   assert.equal(f.sql(db=>db.prepare('SELECT count(*) AS n FROM refresh').get().n),0);
 });
