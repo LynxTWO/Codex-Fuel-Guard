@@ -5,6 +5,16 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const cases=[
+  ['plugin','record.failed?record.at:guard.state.lastSample','record.at','concurrency','older cache with a late write marker'],
+  ['plugin','!expired&&!recoveredClock','!expired','concurrency','same tick invalidation retries'],
+  ['plugin','monitored(w).available&&w.resetsAt','w.available&&w.resetsAt','concurrency','tentative weekly observation'],
+  ['plugin','if(deliver&&(!cached||','if(deliver&&!record.failed&&(!cached||','concurrency','failed cold read survives'],
+  ['plugin','if(!edited)return true;','return !edited;','concurrency','credit-only invalidation'],
+  ['plugin','if(!edited)return true;','return true;','concurrency','threshold change between writer phases'],
+  ['plugin',"db.exec('BEGIN');","db.exec('SELECT 1');",'concurrency','doctor reads the cache'],
+  ['plugin',"attempt?'lock-timeout':'budget-exhausted'","'lock-timeout'",'concurrency','exhausted budget before reacquisition'],
+  ['credits','c.seenAt<=now &&','true &&','concurrency','future quota and credit receipts'],
+  ['core','w.seenAt <= now &&','true &&','concurrency','future quota and credit receipts'],
   ['plugin','behind>0&&behind<=16','behind>0&&behind<=2','plugin','one tick of negative clock skew'],
   ['worker','source?.parent_thread_id===root.id','true','worker','worker identity needs'],
   ['worker','last.input>=n','total.input>=n','worker','worker concurrency isolates'],

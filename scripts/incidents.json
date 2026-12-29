@@ -55,5 +55,18 @@
   "worker-handoff": "worker durable handoff",
   "worker-private-report": "worker reports do not expose",
   "cold-clock-skew": "one tick of negative clock skew",
+  "cache-reset-stamp": "cache age starts at observation across reset",
+  "cache-midnight-stamp": "cache age starts at observation across midnight",
+  "cache-ttl-stamp": "cache age starts at observation across ttl",
+  "outage-backoff-loss": "failed cold read survives lost outage output",
+  "stale-policy-warning": "threshold change between writer phases",
+  "doctor-mixed-snapshot": "doctor reads the cache and recipient trace",
+  "doctor-concurrent-recovery": "doctor rechecks a recovery mismatch",
+  "cache-clock-retry": "same tick invalidation retries after time advances",
+  "future-receipts": "future quota and credit receipts are deferred",
+  "writer-deadline-classification": "exhausted budget before reacquisition",
+  "provisional-cache-expiry": "tentative weekly observation does not hide expiry",
+  "legacy-cache-marker": "older cache with a late write marker",
+  "credit-edit-weekly": "credit-only invalidation cannot postpone",
   "writer-spin": "a held WAL writer must time out without spinning"
 }

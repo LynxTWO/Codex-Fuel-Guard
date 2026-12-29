@@ -46,7 +46,7 @@ export function pendingCredits(records,session,config,now,policy) {
   return Object.values(records).filter(c=>{
     const current=band(c.balance,config.creditStep??creditStep);
     return c.available && c.unlimited!==true && current!==null && c.event &&
-      now-c.seenAt<=config.staleSeconds*1000 &&
+      c.seenAt<=now && now-c.seenAt<=config.staleSeconds*1000 &&
       session.delivered[`credits:${c.bucket}`]!==c.event.id &&
       current<=BigInt(c.event.threshold)/BigInt(config.creditStep??creditStep);
   }).map(c=>({key:`credits:${c.bucket}`,...c.event,advisory:true,text:creditWarning(c,policy)}));

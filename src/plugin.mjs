@@ -30,7 +30,7 @@ import {checkpointDay,restoreDay} from './recovery.mjs';
 import {nextAction,shareReport,summary,inspectHooks,storageReason,installation,otherCopies} from './diagnostics.mjs';
 import {recordReading,project,forecastNotice} from './forecast.mjs';
 import {settings,parseChanges} from './settings.mjs';
-import {Guard,hookIdentity,explicitCodexBucket,monitored} from './core.mjs';
+import {Guard,hookIdentity,explicitCodexBucket,monitored,thresholdsFor} from './core.mjs';
 import {AppServer} from './protocol.mjs';
 import {discoverCodex} from './discovery.mjs';
 import {detectPlan,track,daily,dailyWarning,quotaAdvice,localDay} from './allowance.mjs';
@@ -222,16 +222,17 @@ async function acquire(db,end,dir){
       }catch(e){
         // Include extended BUSY codes during concurrent WAL recovery.
         if((e.errcode&255)!==5)throw e;
-        if(!attempt&&process.platform!=='win32')localDay(Date.now());
+        attempt++;
+        if(attempt===1&&process.platform!=='win32')localDay(Date.now());
         const left=remaining(end);
         if(left<=1)break;
         retry??=writerWake(dir);
-        const backoff=Math.min(++attempt*2,left>850?48:5,left);
+        const backoff=Math.min(attempt*2,left>850?48:5,left);
         await retry.wait(1+(process.pid+attempt*7)%backoff,attempt);
       }
     }
   }finally{retry?.close();}
-  throw Error('lock-timeout');
+  throw Error(attempt?'lock-timeout':'budget-exhausted');
 }
 
 // Migrate the original embedded map in the writer transaction. Only load
@@ -332,6 +333,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     let record=saved?JSON.parse(saved.body):{history:[],counts:{}};
     restoreDay(dir,record);
     let guard=new Guard(record.state,settings(record.day));
+    const readPolicy=guard.config;
     // Rebuild only a non-spendable anchor from a verified recovery copy.
     const anchorDay=record.day;
     if(record.recovered&&anchorDay?.account&&anchorDay.reset>now()/1000&&
@@ -344,15 +346,23 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     // Across processes the wall clock may step back by a timer tick.
     // Re-read it once within budget. Never accept a future sample or move
     // a reset, local-day boundary or deadline to make a cache hit.
-    const behind=record.at-t;
+    // The invalidation marker is separate from the successful sample's
+    // timestamp. Older caches could stamp it after a reset or midnight.
+    const cacheAt=record.at&&(record.failed?record.at:guard.state.lastSample);
+    const behind=cacheAt-t;
     if(behind>0&&behind<=16&&remaining(end)>80){
       await new Promise(resolve=>setTimeout(resolve,behind));
       t=now();
     }
-    const expired=Object.values(guard.state.windows).some(w=>w.available&&w.resetsAt&&
-      record.at<w.resetsAt*1000&&t>=w.resetsAt*1000);
-    const cached=!expired&&!!record.at&&t>=record.at&&t-record.at<15000&&
-      localDay(t)===localDay(record.at)&&!!record.plan;
+    // A tentative observation can hide the accepted weekly window.
+    // Re-sample at the accepted deadline even during provisional tracking.
+    const expired=Object.values(guard.state.windows).some(w=>monitored(w).available&&w.resetsAt&&
+      cacheAt<w.resetsAt*1000&&t>=w.resetsAt*1000);
+    // A rejected timestamp stops being a reason to suppress fresh reads
+    // once the clock advances beyond the last accepted observation.
+    const recoveredClock=record.failed&&record.readerError==='clock-regression'&&t>guard.state.lastSample;
+    const cached=!expired&&!recoveredClock&&cacheAt>0&&t>=cacheAt&&t-cacheAt<15000&&
+      localDay(t)===localDay(cacheAt)&&!!record.plan;
     if(!cached){
       const timing=startTiming(dir,t)??{};
       let attemptedRead=false;
@@ -386,7 +396,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         failure(dir,record.readerError,start);
       }
       const elapsedMs=performance.now()-refreshStart;
-      record.at=now();
+      record.at=record.failed?now():guard.state.lastSample;
       record.timeoutStreak=record.failed&&record.readerError==='quota-timeout'?
         (record.timeoutStreak??0)+1:0;
       record.plan??={type:'unknown',family:'unknown',weeklyOnly:false};
@@ -419,8 +429,8 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     phase='storage';
     const put=db.prepare('INSERT OR REPLACE INTO cache VALUES(1,?)');
     let flushReceipt=false;
+    const priorDay=record.day,priorSeen=priorDay?.seen;
     if(!record.failed){
-      const priorDay=record.day,priorSeen=priorDay?.seen;
       const first=!record.day;
       track(record,state,now(),name!=='SessionStart');
       // The CLI never enables initialization. A new profile and total
@@ -431,31 +441,31 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       }
 
       if(!cached)recordReading(record,state);
-      // Make the reading durable before any output, including a cached
-      // SessionStart sample that becomes today's first work baseline.
-      // Keep receipts, confirmation edits and delivery history in phase two.
-      if(deliver&&(!cached||record.day!==priorDay||record.day?.seen!==priorSeen)){
-        // A failed delivery can retry from cache. Carry the backup obligation
-        // on this recipient until its output transaction actually commits.
-        session.pendingReceiptBackup=true;
-        saveRecipient();
-        record.state=state;
-        if(record.day)checkpointDay(dir,record,row=>put.run(JSON.stringify(row)),{end});
-        else put.run(JSON.stringify(record));
-        db.exec('COMMIT');
+    }
+    // Persist a refresh (including its failure backoff) or a new daily
+    // baseline independently of the pipe. Only the second transaction
+    // can claim delivery or confirm a policy change.
+    if(deliver&&(!cached||record.day!==priorDay||record.day?.seen!==priorSeen)){
+      // A failed delivery can retry from cache. Carry the backup obligation
+      // on this recipient until its output transaction actually commits.
+      if(!record.failed)session.pendingReceiptBackup=true;
+      saveRecipient();
+      record.state=state;
+      if(record.day)checkpointDay(dir,record,row=>put.run(JSON.stringify(row)),{end});
+      else put.run(JSON.stringify(record));
+      db.exec('COMMIT');
 
-        // Another hook may have advanced the account, policy or recipient
-        // between transactions. Recompute advice under the new writer lock.
-        await acquire(db,end,dir);
-        record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
-        restoreDay(dir,record);
-        guard=new Guard(record.state,settings(record.day));
-        state=guard.state;
-        saveRecipient=sessionStore(db,state,id);
-        phase='identity';
-        session=guard.attach(id,'plugin','hook',null,now(),sessionId);
-        phase='storage';
-      }
+      // Another hook may have advanced the account, policy or recipient
+      // between transactions. Recompute advice under the new writer lock.
+      await acquire(db,end,dir);
+      record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
+      restoreDay(dir,record);
+      guard=new Guard(record.state,settings(record.day));
+      state=guard.state;
+      saveRecipient=sessionStore(db,state,id);
+      phase='identity';
+      session=guard.attach(id,'plugin','hook',null,now(),sessionId);
+      phase='storage';
     }
     const trace=session.trace??={maxHookGapMs:0};
     if(deliver&&active&&name==='UserPromptSubmit'&&!path.relative(active.data,dir)){
@@ -467,7 +477,17 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       if(applied===false)advice.push('[FUEL GUARD] Confirmation rejected. Check fresh status and generate a new preview.');
     }
     if(!record.failed){
-      const pending=guard.pending(id,now(),!deliver);
+      // An edit can invalidate the cache between commits or in confirmPolicy.
+      // Defer only affected crossings. A credit edit must not suppress an
+      // urgent weekly warning, and recovery still requires a fresh sample.
+      const edited=record.at?null:settings(record.day);
+      const pending=guard.pending(id,now(),!deliver).filter(({key})=>{
+        if(!edited)return true;
+        if(record.recovered)return false;
+        const minutes=state.windows[key]?.minutes;
+        return minutes?thresholdsFor(readPolicy,minutes).join()===thresholdsFor(edited,minutes).join():
+          readPolicy.creditStep===edited.creditStep;
+      });
       const budgetNotice=dailyWarning(record,state,now(),id,!deliver);
       if(deliver&&session.pendingReceiptBackup){
         flushReceipt=!!budgetNotice;
@@ -564,7 +584,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     if(storageDown)try{fs.unlinkSync(marker);}catch{}
     return {unavailable:record.failed,advice};
   }catch(e){
-    const reason=e.message==='lock-timeout'?'lock-timeout':phase;
+    const reason=phase==='storage'&&['lock-timeout','budget-exhausted'].includes(e.message)?e.message:phase;
     failure(dir,reason,start);
     db?.close();db=null;
     if(reason!=='identity')recordMetric(dir,now(),{reason});
@@ -690,7 +710,11 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID,options
   return report;
 }
 function accountReport(dir,now,id,options){
-  const direct=readReport(dir,now,id,options);
+  let direct=readReport(dir,now,id,options);
+  // Recovery JSON is atomically replaced just before the SQLite commit.
+  // Reopen once if a writer crossed our snapshot. Persistent conflicts
+  // still fail closed without modifying either copy.
+  if(direct.recovery==='conflict')direct=readReport(dir,now,id,options);
   if(direct.reason!=='access-or-open-denied'||!fs.existsSync(database(dir)))return direct;
   try{
     const report=readSnapshot(dir,tmp=>readReport(tmp,now,id,{...options,probe:false}));
@@ -713,6 +737,8 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
       return info?checkEmptyStorage(dir,result,probe):{...result,storageCheck:'unverified'};
     }
     db=new DatabaseSync(database(dir),{readOnly:true});
+    // Pin cache, recipient counts and trace to one WAL snapshot until close.
+    db.exec('BEGIN');
     const record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
     const {state,last,counts,history,failed,plan}=record;
     try{

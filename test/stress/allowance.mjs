@@ -55,8 +55,12 @@ async function worker({id,n,at,action,delay=350}){
         if(action==='crash')process.exit(23);
         fs.appendFileSync(path.join(dir,'reads'),'x');
         await wait(delay);
+        if(action==='outage')throw Error('fixture quota unavailable');
         return raw(n);
-      },deliver:async x=>delivered.push(x.hookSpecificOutput.additionalContext)});
+      },deliver:async x=>{
+        if(action==='outage')throw Error('fixture pipe lost');
+        delivered.push(x.hookSpecificOutput.additionalContext);
+      }});
     }
     console.log(JSON.stringify({id,delivered,beforeRead,workerMs:Math.round(performance.now())}));
   }catch(e){console.log(JSON.stringify({id,error:e.message}));}
@@ -116,6 +120,53 @@ test('24 simultaneous hooks, repeated identities, scoped overrides and a single 
   assert.equal(doctor(dir,base+61000,root).daily.left,0);
   assert.equal(doctor(dir,base+61000,'fixture-3').daily.left,5);
 });
+test('pinned WAL reader, lost outage output and policy invalidation serialize overlapping processes',async t=>{
+  const dir=temp(t),reads=()=>fs.readFileSync(path.join(dir,'reads'),'utf8');
+  await sample(dir,69,base);
+  const reader=new DatabaseSync(file(dir),{readOnly:true});
+  const at=base+16000;
+  const batch=async(time,n)=>{
+    const rows=await Promise.all(Array.from({length:12},(_,i)=>child(dir,{
+      id:'pinned-'+i%4,n,at:time,delay:60})));
+    assert.deepEqual(rows.filter(row=>row.error),[]);
+    return rows.flatMap(row=>row.delivered.map(text=>[row.id,text])).sort();
+  };
+  const edit=(stamp,changes)=>changeAllowance(dir,{date:'2026-12-13',issuer:root,
+    authorized:true,operation:'configure',changes},stamp);
+  try{
+    reader.exec('BEGIN');
+    const old=reader.prepare('SELECT body FROM cache WHERE id=1').get().body;
+    const lost=await child(dir,{id:root,at,action:'outage',delay:10});
+    assert.equal(lost.error,'fixture pipe lost');
+    const outage=await batch(at+14999,64);
+    assert.equal(reads(),'x');
+    assert.equal(new Set(outage.map(([id])=>id)).size,4);
+    assert.equal(outage.length,4);
+    assert.ok(outage.every(([,text])=>text.includes('quota unavailable')));
+    const recovered=await batch(at+15000,64);
+    assert.equal(reads(),'xx');
+    assert.equal(recovered.length,4);
+    assert.ok(recovered.every(([,text])=>text.includes('Monitoring restored')));
+    // Preserve a valid cache after an equivalent edit, then force exactly
+    // one read for a new threshold. A pinned reader still sees its old row.
+    edit(at+15001,{thresholds:[5,20,10]});
+    assert.deepEqual(await batch(at+15002,4),[]);
+    assert.equal(reads(),'xx');
+    edit(at+15003,{weeklyThresholds:[63,10,5]});
+    const warnings=await batch(at+15004,63);
+    assert.equal(warnings.length,4);
+    assert.deepEqual(warnings.map(([id])=>id),outage.map(([id])=>id));
+    assert.ok(warnings.every(([,text])=>text.includes('Weekly')&&text.includes('63%')));
+    assert.deepEqual(await batch(at+15005,4),[]);
+    assert.equal(reads(),'xxx');
+    assert.equal(reader.prepare('SELECT body FROM cache WHERE id=1').get().body,old);
+    assert.equal(doctor(dir,at+15005).daily.used,6);
+    reader.exec('COMMIT');
+    assert.equal(reader.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+    assert.equal(JSON.parse(reader.prepare('SELECT body FROM cache WHERE id=1').get().body).day.low,63);
+  }finally{reader.close();}
+});
+
 test('abrupt process exit inside refresh releases writer and preserves prior daily baseline',async t=>{
   const dir=temp(t);
   await sample(dir,69,base);

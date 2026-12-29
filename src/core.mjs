@@ -362,7 +362,7 @@ export class Guard {
         (w) =>
           w.available &&
           w.event &&
-          now - w.seenAt <= this.config.staleSeconds * 1000 &&
+          w.seenAt <= now && now - w.seenAt <= this.config.staleSeconds * 1000 &&
           (!w.resetsAt || now < w.resetsAt * 1000) &&
           session.delivered[w.key] !== w.event.id &&
           w.remaining <= w.event.threshold + this.config.hysteresis,
