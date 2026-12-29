@@ -287,7 +287,7 @@ test('WAL recovery retries extended BUSY before issuing a single read',async t=>
       usedPercent:30,windowDurationMins:10080,resetsAt:Math.floor(at/1000)+3600}}};
   }});
   assert.equal(reads,1);
-  assert.equal(retries,2);
+  assert.equal(retries,3); // One BUSY, reservation, then publication.
   assert.equal(doctor(dir,at).windows[0].remaining,70);
 });
 

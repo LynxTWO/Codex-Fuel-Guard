@@ -12,7 +12,7 @@ function buildVersion(){
 export const version=buildVersion();
 const file=dir=>path.join(dir,'reliability.sqlite');
 const limits=[50,100,200,300,400,500,600,750,900,1100,1300,1500,1700,2000,2500,3000];
-const categories=['quota-timeout','quota-read','codex-not-found','clock-regression','coverage','lock-timeout','budget-exhausted','output','storage'];
+const categories=['quota-timeout','quota-read','codex-not-found','clock-regression','coverage','lock-timeout','refresh-wait','refresh-superseded','budget-exhausted','output','storage'];
 const stages=['discovery','connect','quota'];
 const hour=3600000;
 function open(dir,readOnly){

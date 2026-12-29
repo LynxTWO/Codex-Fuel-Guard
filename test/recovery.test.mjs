@@ -236,3 +236,43 @@ test('missing identity on recovery withholds grants until the original account i
   tick();await sample('account-one',61);
   assert.equal(report().daily.left,null);
 });
+
+test('recovery preflight rejects a different file published before the writer lock',async t=>{
+  const {init,db,copy,change,send,report}=fixture(t);
+  await init();
+  change({limit:22});
+  const stale=fs.readFileSync(copy);
+  change({revoke:true});
+  const original=DatabaseSync.prototype.exec;
+  let replaced=false;
+  t.mock.method(DatabaseSync.prototype,'exec',function(sql,...args){
+    if(!replaced&&sql==='BEGIN IMMEDIATE'&&this.location()===db){
+      replaced=true;
+      fs.writeFileSync(copy+'.swap',stale);
+      fs.renameSync(copy+'.swap',copy);
+    }
+    return original.call(this,sql,...args);
+  });
+  await assert.rejects(send(60),/Daily recovery conflict/);
+  assert.ok(replaced);
+  assert.equal(report().daily.left,null);
+});
+
+test('recovery preflight is optional and a missing file is rebuilt under lock',async t=>{
+  const {init,db,copy,send,report}=fixture(t);
+  await init();
+  const original=DatabaseSync.prototype.exec;
+  let removed=false;
+  t.mock.method(DatabaseSync.prototype,'exec',function(sql,...args){
+    if(!removed&&sql==='BEGIN IMMEDIATE'&&this.location()===db){
+      removed=true;
+      fs.unlinkSync(copy);
+    }
+    return original.call(this,sql,...args);
+  });
+  await send(60);
+  assert.ok(removed);
+  assert.equal(report().daily.used,9);
+  assert.equal(JSON.parse(fs.readFileSync(copy)).day.low,60);
+  assert.equal(report().recovery,'backed-up');
+});

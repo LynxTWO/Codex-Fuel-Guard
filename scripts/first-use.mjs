@@ -448,7 +448,7 @@ for(const variant of ['windows-x64','universal'])test(variant+' private picker k
   assert.equal(fs.existsSync(path.join(profile,'AGENTS.md')),false);
 });
 
-for(const patch of [0,1,2,3,4,5,6,7])test('Windows picker to universal and rollback from 0.9.'+patch,async()=>{
+for(const patch of [0,1,2,3,4,5,6,7,8])test('Windows picker to universal and rollback from 0.9.'+patch,async()=>{
   const prior='0.9.'+patch;
   const profile=join('universal upgrade '+prior,'.codex'),name='fuel-guard-preview';
   const cache=path.join(profile,'plugins/cache/created-by-me-remote',name);

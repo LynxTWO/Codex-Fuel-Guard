@@ -27,13 +27,17 @@ function configure(dir,changes,at){
     issuer:event.session_id,date:localDay(at)},at);
 }
 // Interleave a real second SQLite connection immediately after the hook's
-// first commit. No timer races, background network activity or production seams.
+// observation commit. No timer races, background network activity or production seams.
 function betweenPhases(t,fn){
   const exec=DatabaseSync.prototype.exec;
+  const prepare=DatabaseSync.prototype.prepare;
   let writer,done=false;
+  t.mock.method(DatabaseSync.prototype,'prepare',function(sql,...args){
+    if(sql.startsWith('INSERT OR REPLACE INTO cache'))writer=this;
+    return prepare.call(this,sql,...args);
+  });
   t.mock.method(DatabaseSync.prototype,'exec',function(sql,...args){
     const result=exec.call(this,sql,...args);
-    if(!writer&&sql==='BEGIN IMMEDIATE')writer=this;
     if(!done&&writer===this&&sql==='COMMIT'){
       done=true;
       fn();

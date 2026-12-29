@@ -12,9 +12,33 @@ function accountingDigest(day){
   return digest(accounting);
 }
 
+// Pre-validate the ordinary backup outside the writer. Writers publish by
+// atomic replacement. Bind the hint to the actual file read, never keep a
+// Windows handle open during the wait, and never restore state from a hint.
+export function prepareRecovery(dir){
+  let fd;
+  try{
+    fd=fs.openSync(file(dir),'r');
+    const stamp=fs.fstatSync(fd,{bigint:true});
+    if(!stamp.isFile()||!stamp.ino)return;
+    const value=JSON.parse(fs.readFileSync(fd,'utf8'));
+    if(value?.day?.date&&value.digest===digest(value.day))
+      return {stamp,hash:accountingDigest(value.day)};
+  }catch{/* Missing or uncertain copies use the authoritative path below. */}
+  finally{if(fd!==undefined)fs.closeSync(fd);}
+}
+
+function unchanged(dir,{stamp}){
+  const now=fs.statSync(file(dir),{bigint:true,throwIfNoEntry:false});
+  return now&&now.dev===stamp.dev&&now.ino===stamp.ino&&now.size===stamp.size&&
+    now.mtimeNs===stamp.mtimeNs&&now.ctimeNs===stamp.ctimeNs&&now.birthtimeNs===stamp.birthtimeNs;
+}
+
 // Called under the same SQLite writer lock as allowance changes. Keep only
 // the daily accounting record, never quota payloads or hook inputs.
-export function restoreDay(dir,record){
+export function restoreDay(dir,record,prepared){
+  if(record.day&&record.recoveryDigest&&prepared?.hash===record.recoveryDigest&&
+     prepared.hash===accountingDigest(record.day)&&unchanged(dir,prepared))return;
   let copy;
   try{
     const value=JSON.parse(fs.readFileSync(file(dir),'utf8'));
