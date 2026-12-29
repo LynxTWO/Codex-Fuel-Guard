@@ -46,6 +46,8 @@ const cases=[
   ['plugin','if(deliver&&(choice||!cached||','if(false&&(choice||!cached||','fault-replay','crash in warning callback'],
   ['plugin','current&&!deferCopy?prepareRecovery','!deferCopy?prepareRecovery','refresh','a busy schema probe defers'],
   ['plugin','||guard.state.account!==account','','refresh','refresh rechecks account'],
+  ['plugin','left<=leaseMs+16','left<=leaseMs','refresh','a Windows clock tick between processes'],
+  ['plugin','left<=leaseMs+16','true','refresh','an impossible future reservation'],
   ['plugin','deferCopy=!!row','deferCopy=false','refresh','expired reservation keeps'],
   ['plugin','if(!owned)throw','if(false)throw','refresh','refresh expiry rejects'],
   ['plugin','guard.state.lastSample!==lastSample','false','refresh','refresh owner must revalidate'],

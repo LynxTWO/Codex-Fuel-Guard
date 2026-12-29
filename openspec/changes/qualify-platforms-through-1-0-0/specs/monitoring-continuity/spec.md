@@ -138,6 +138,11 @@ A stale profile SHALL elect one bounded account reader without holding the accou
 - **WHEN** a reader dies, stalls or loses its reservation
 - **THEN** a later eligible hook can take over within a bounded interval and a displaced owner cannot publish, acknowledge or clear the replacement
 
+#### Scenario: Process clock skew and startup
+- **WHEN** a peer is up to one Windows timer tick behind a new reader
+- **THEN** that peer MUST respect the live reservation without extending its expiry or the hook deadline
+- **AND** readiness checks MUST include concurrent Windows command-line hooks that charge startup time, change project folders and replay without duplicate receipts
+
 #### Scenario: Windows recovery handoff
 - **WHEN** a peer sees an expired reservation or a busy schema while the receipt transaction is still writing
 - **THEN** it MUST check with the writer before opening the recovery file

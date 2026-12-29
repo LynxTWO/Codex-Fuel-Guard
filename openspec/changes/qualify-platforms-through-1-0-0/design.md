@@ -97,6 +97,8 @@ Keep the 2,200 ms internal and 3,000 ms host limits, single-reader behavior, out
 
 A repeated Windows stress run exposed a second race. Peers with an expired reservation could pre-open the recovery copy while its owner was still committing a daily receipt. Require a writer check before opening a copy when ownership is expired or uncertain. Start the short receipt guard after migration and initial checkpoint work, bounded by the original reservation. Verify a prepared copy against current accounting and file identity under lock. A missing, changed or unverified copy follows full recovery validation.
 
+A Windows peer saw 1,901 ms remaining on a newly issued 1,900 ms reservation. Allow one timer tick of cross-process skew only when checking whether the issue time is plausible. The stored expiry and the monotonic process deadline remain unchanged. Measure process startup separately. The CLI can have less time left than an in-process test when many Node processes start together.
+
 ### 1.0.0 — Release only the qualified subset
 
 Freeze one reviewed source revision and immutable assets. Emit the support matrix in the release notes, kits and diagnostics. A stable release needs at least one approved stable target. Keep other artifacts on explicitly separate prereleases. Publish only on a separate user instruction. Revoke affected eligibility immediately when evidence is invalidated and retain a known-good rollback path.

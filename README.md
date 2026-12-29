@@ -6,7 +6,7 @@ Fuel Guard adds quota warnings to ongoing Codex tasks. It observes the signed-in
 
 **[Browse GitHub releases](https://github.com/tuhs1985/Codex-Fuel-Guard/releases)** · [MIT license](LICENSE) · [Roadmap through 1.0.1](https://github.com/tuhs1985/Codex-Fuel-Guard/blob/master/openspec/changes/qualify-platforms-through-1-0-0/tasks.md)
 
-Version 0.9.9 reduces [Windows database contention](docs/qualification.md#concurrent-hooks-in-099). One hook reads quota while other work can use the local ledger. Warnings still depend on an eligible hook. A delayed receipt can be retried on the next one. The three-second host timeout, advisory policy and hook permissions are unchanged.
+Version 0.9.9 reduces [Windows database contention](docs/diagnostics.md#concurrent-hooks-in-099). One hook reads quota while other work can use the local ledger. Warnings still depend on an eligible hook. A delayed receipt can be retried on the next one. The three-second host timeout, advisory policy and hook permissions are unchanged.
 
 Version 0.9.8 adds [timed weekly floors and reset decisions](docs/settings.md#timed-floors-and-weekly-resets). A new shared policy replaces the old shared deadline and reset choice. Thread policies stay separate. Omitted time means local midnight. No change purchases credits or interrupts a task.
 

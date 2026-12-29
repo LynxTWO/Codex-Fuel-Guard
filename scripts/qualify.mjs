@@ -68,10 +68,12 @@ step('stress',['--test','--test-reporter=tap','--test-concurrency=1','test/stres
   const result=complete(t);
   const burst=burstReport(t),slowCopy=burstReport(t,'slow-copy');
   const overload=burstReport(t,'overload');
+  const commandBurst=windows?/^ok \d+ - Windows CLI burst charges startup/m.test(t):null;
   const passed=x=>x&&x.deliveredOnce===48&&x.errors===0&&x.maxMs<3000&&
     x.hookMaxMs<=2200&&!x.quotaTimeouts&&!x.lockTimeouts;
-  return {...result,burst,slowCopy,overload,valid:!!(result.valid&&passed(burst)&&passed(slowCopy)&&overload&&
-    slowCopy.delayedReaders===48)};
+  return {...result,burst,slowCopy,overload,commandBurst,
+    valid:!!(result.valid&&commandBurst!==false&&passed(burst)&&passed(slowCopy)&&overload&&
+      slowCopy.delayedReaders===48)};
 });
 step('quota',['scripts/test-quota-scenarios.mjs'],t=>({
   valid:/^PASS 389 isolated runs\./m.test(t)
@@ -81,7 +83,7 @@ results.functional=results.functional&&results.quota&&results.forecast;
 step('handoff',['scripts/stress-handoff.mjs']);
 step('mutations',['scripts/mutations.mjs'],t=>{
   const match=t.match(/Mutations detected (\d+)\/(\d+)/);
-  return {valid:!!match&&Number(match[1])>=55&&match[1]===match[2],score:match?.[0]};
+  return {valid:!!match&&Number(match[1])>=57&&match[1]===match[2],score:match?.[0]};
 });
 if(full||opts.package){
   for(const target of [...selected,'universal']){

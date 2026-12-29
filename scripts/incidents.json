@@ -106,6 +106,8 @@
   "ci-failure-samples": "CI failure samples never",
   "ci-overload-replay": "CI overload data requires",
   "uncertain-owner": "a busy schema probe defers",
+  "refresh-timer-tick": "a Windows clock tick between processes",
+  "refresh-impossible-future": "an impossible future reservation",
   "account-fence": "refresh rechecks account",
   "initial-refresh": "first refresh is visible",
   "deferred-daily": "blocked receipt writers preserve",

@@ -349,3 +349,35 @@ test('refresh rechecks account binding even when timestamps are unchanged',async
   assert.equal(state.account,'replacement');
   assert.equal(state.lastSample,base);
 });
+
+test('a Windows clock tick between processes cannot displace an active reader',async t=>{
+  const f=await setup(t);
+  let clock=Date.now(),reads=0;
+  t.mock.method(Date,'now',()=>clock);
+  const owner=paused(f);
+  await owner.ready;
+  try{
+    // One observed peer saw 1,901 ms left on a new 1,900 ms lease.
+    for(const skew of [1,16]){
+      clock-=skew;
+      await assert.rejects(f.send(async()=>{reads++;return sample(8);},'offset-peer',{budget:150}),/refresh-wait/);
+      clock+=skew;
+    }
+  }finally{
+    owner.resume(sample(25));
+    await owner.done.catch(()=>{});
+  }
+  await owner.done;
+  await f.send(async()=>{reads++;return sample(8);},'offset-peer');
+  assert.equal(reads,0);
+  assert.equal(f.report().daily.used,15);
+  assert.equal(f.out.filter(([id,text])=>id==='offset-peer'&&text.includes('0 points left')).length,1);
+});
+
+test('an impossible future reservation cannot indefinitely freeze the profile',async t=>{
+  const f=await setup(t);
+  f.sql(db=>db.prepare("INSERT INTO refresh VALUES(1,'future',?)").run(Date.now()+3600000));
+  await f.send(async()=>sample(25));
+  assert.equal(f.report().daily.used,15);
+  assert.equal(f.sql(db=>db.prepare('SELECT count(*) AS n FROM refresh').get().n),0);
+});

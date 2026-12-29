@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as wait} from 'node:timers/promises';
 import {observe,doctor,changeAllowance} from '../../src/plugin.mjs';
@@ -173,6 +174,51 @@ test('replay 10080 minute samples across a weekly reset with jitter and 32 compe
   }
   console.log({alerts});
 });
+// Exercise the process-level deadline as well as observe()'s own budget.
+// Spawning real workers can consume a substantial part of the 2,200 ms.
+if(process.platform==='win32')test('Windows CLI burst charges startup, shares a slow read and persists receipts across project changes',async t=>{
+  const dir=temp(t),bin=path.join(dir,'bin');
+  for(const child of ['bin','a','b'])fs.mkdirSync(path.join(dir,child));
+  // Discovery can see only an inert marker. The preload replaces the
+  // test process's RPC transport and cannot reach the installed provider.
+  fs.writeFileSync(path.join(bin,'codex.exe'),'inert fixture');
+  const origin=Date.now();
+  const eventAt=origin-20000,resetAt=Math.floor(origin/1000)+604800;
+  // Avoid a false new-day event at UTC midnight.
+  const zone=new Date(origin).getUTCHours()<2?'Etc/GMT+6':'UTC';
+  const previous=process.env.TZ;
+  process.env.TZ=zone;
+  t.after(()=>{process.env.TZ=previous;});
+  await observe(hook(root),{dir,initialize:true,now:()=>eventAt,read:async()=>raw(69,resetAt)});
+  const entry=fileURLToPath(new URL('../../src/plugin.mjs',import.meta.url));
+  const preload=new URL('../fixtures/slow-quota.mjs',import.meta.url).href;
+  const invoke=(idx,round)=>new Promise((resolve,reject)=>{
+    const cwd=path.join(dir,(idx+round)%2?'a':'b'),id='command-recipient-'+idx;
+    const start=performance.now();
+    const proc=spawn(process.execPath,['--import',preload,entry,'--advisories'],{
+      cwd,env:{SystemRoot:process.env.SystemRoot,PATH:bin,USERPROFILE:dir,LOCALAPPDATA:dir,
+        TEMP:dir,TMP:dir,CODEX_HOME:dir,CODEX_THREAD_ID:id,PLUGIN_DATA:dir,TZ:zone,FIXTURE_RESET:String(resetAt)},
+      windowsHide:true,stdio:['pipe','pipe','pipe'],timeout:5000});
+    let text='';
+    proc.stdout.on('data',chunk=>text+=chunk);
+    proc.stderr.resume();
+    proc.on('error',reject);
+    proc.stdin.on('error',reject);
+    proc.on('close',code=>code===0?resolve({text,ms:performance.now()-start}):reject(Error('Hook exit '+code)));
+    proc.stdin.end(JSON.stringify({...hook(id),cwd}));
+  });
+  for(const round of [0,1]){
+    const rows=await Promise.all(Array.from({length:8},(_,i)=>invoke(i,round)));
+    for(const {text,ms} of rows){
+      assert.ok(ms<3000);
+      if(round)assert.equal(text,'');
+      else assert.match(JSON.parse(text).hookSpecificOutput.additionalContext,/Shared daily allowance 0 points left/);
+    }
+    assert.equal(fs.readFileSync(path.join(dir,'reads'),'utf8'),'x');
+    assert.equal(doctor(dir).daily.used,15);
+  }
+});
+
 test('24 simultaneous hooks, repeated identities, scoped overrides and a single shared refresh',async t=>{
   const dir=temp(t);
   await sample(dir,69,base);

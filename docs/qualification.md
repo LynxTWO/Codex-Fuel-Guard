@@ -62,7 +62,7 @@ See [offline private observations](private-evidence.md). The desktop review sepa
 
 A hook with a stale reading reserves one refresh in the profile's SQLite database and releases the writer before calling Codex. Other hooks wait without a transaction. A local Windows file notification can wake a waiter. A timer also checks progress. The writer always checks the reservation again. Concurrent policy edits can finish while Codex is reading quota.
 
-The account call has at most 1,700 ms within a 2,200 ms hook budget. A random owner value and a 1,900 ms expiry fence the response. Expiry lets another hook take over. It cannot cancel a stalled OS call. A late owner cannot clear its successor or replace a newer reading. On return, the owner reloads the current ledger, settings and recipient under the writer lock. It checks the account and last accepted sample before merging the result. The observation time still governs the 15-second cache.
+The account call has at most 1,700 ms within a 2,200 ms hook budget. A random owner value and a 1,900 ms expiry fence the response. Peers accept a start time up to 16 ms ahead to handle cross-process clock skew. The stored deadline stays fixed. Expiry lets another hook take over. It cannot cancel a stalled OS call. A late owner cannot clear its successor or replace a newer reading. On return, the owner reloads the current ledger, settings and recipient under the writer lock. It checks the account and last accepted sample before merging the result. The observation time still governs the 15-second cache.
 
 The recovery file is validated before queuing for the writer whenever possible. Reuse requires matching file identity, timestamps, size and accounting digests. A replacement, deletion or uncertain identity triggers a full check under lock. A preflight hint cannot restore missing data. The initial reading and daily debit commit before warning output. A short guard of at most 100 ms covers the handoff to the receipt transaction. An expired reservation still requires a writer check before a peer opens the copy. This matters on Windows where an open file can prevent replacement.
 
@@ -71,6 +71,8 @@ There is no background retry. A missed hook can defer a still-applicable warning
 ## CI diagnostics and replay
 
 In the Actions summary look for the failing fixture and assertion line. Use the matching checkout when resolving those lines. The uploaded report retains only limited failure metadata, including source locations, selected numeric assertion values and known error codes. For each burst the report may include timing samples from up to three failing workers. Raw TAP stays local. For the slow burst compare p50Ms, p95Ms and maxMs (spawn through exit), workerMaxMs (process lifetime at output), refreshMaxMs, lockTimeouts, quotaTimeouts, errors and deliveredOnce. Missing metrics are unknown. Keep separate suites serial on shared runners while preserving the 48-process burst.
+
+On Windows the suite also starts eight concurrent hook commands using stdin, stdout, a 1,400 ms fake quota RPC and disposable projects. It relaunches each in a different directory and verifies that receipts persist. The CLI charges startup against the 2,200 ms deadline. The larger process fixtures measure the observation budget separately from end-to-end wall time.
 
 Run `node --test --test-reporter=tap --test-concurrency=1 test/stress/allowance.mjs` to replay all three 48-process workloads. Each starts with 5,000 retained recipients and one 1,400 ms simulated read.
 

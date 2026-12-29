@@ -233,7 +233,7 @@ async function acquire(db,end,dir,stats){
         // Avoid a synchronized Windows retry burst after publication. Let
         // earlier arrivals retry more often as their deadlines approach.
         const win=process.platform==='win32';
-        const backoff=win?Math.min(attempt*3,left>450?44:left>250?13:5,left):
+        const backoff=win?Math.min(attempt*3,left>300?50:left>180?25:left>95?11:4,left):
           Math.min(attempt*2,left>850?48:5,left);
         const slot=win?process.pid>>>2:process.pid;
         await retry.wait(1+(slot+attempt*7)%backoff,attempt);
@@ -254,7 +254,10 @@ const leaseMs=1900;
 function occupied(row){
   if(!Number.isSafeInteger(row?.expires))return false;
   const left=row.expires-Date.now();
-  return left>0&&left<=leaseMs;
+  // A new owner can be one Windows timer tick ahead of a peer. This
+  // tolerance only checks the issue time. It never extends expires, the
+  // monotonic hook budget or the deadline for accepting an old result.
+  return left>0&&left<=leaseMs+16;
 }
 
 async function enter(db,end,dir,stats){

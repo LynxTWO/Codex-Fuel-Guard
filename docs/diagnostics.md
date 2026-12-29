@@ -79,6 +79,12 @@ Starting in 0.7.9 each successful advisory handler transaction records its time 
 
 The maximum observed gap includes idle time. The runtime mode stays unknown on this build. A written output is not proof of receipt. Sandbox tests cover access error classification, real SQLite contention and corrupt data. Disposable profile tests exercise the installed commands without model calls. No automated test grants trust or infers conversational authorization.
 
+## Concurrent hooks in 0.9.9
+
+A first read in progress can report `refresh-pending`. Recheck after the next ordinary boundary. A hook can run out of time on startup, waiting for another quota reader (`refresh-wait`), waiting for the ledger writer (`lock-timeout`), or before it even gets to retry (`budget-exhausted`). A displaced reader drops its result (`refresh-superseded`). A blocking commit that returns late is counted separately. A later hook can deliver an applicable warning that has no committed receipt.
+
+When diagnosing a burst, check quota attempts separately from lock, refresh-wait and output failures. Detailed events can include the phase, elapsed hook time, writer and reader waits, retries, commit time and remaining budget at measurement. A sample taken during publication excludes later receipt work. Timing fields overlap. Counters can miss simultaneous failures if even the separate metrics database is busy.
+
 ## Reliability since 0.8.7
 
 Run the installed entry with `doctor --profile --read-only` for up to 30 local calendar days. Status shows today only. Attempts count automatic uncached quota refreshes, including failed reads. Incomplete required windows count as coverage failures. A cached result, explicit diagnostics and manual device transfers are excluded. Output, lock timeout, storage and exhausted-before-read counts are separate from the refresh denominator. A missing or inaccessible metrics store means unknown history.
