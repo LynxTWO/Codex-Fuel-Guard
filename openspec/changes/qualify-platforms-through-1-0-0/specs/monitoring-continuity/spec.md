@@ -35,7 +35,7 @@ Setup SHALL identify the active source, prerequisites, storage access, recorded 
 - **THEN** no policy or ledger changes occur
 
 ### Requirement: User control of temporary spending
-A temporary change MUST require an independent user decision without pasting a confirmation. The plugin MUST deny missing or stale approval and SHALL continue usage accounting through a waiver.
+A temporary advisory change MUST require an explicit user decision through the desktop dialog or the matched native choice described below. Neither route requires pasting a confirmation. The plugin MUST deny missing or stale approval and SHALL continue usage accounting through a waiver.
 
 #### Scenario: Agent proposes a change
 - **WHEN** a worker, script or prompt supplies an approval string or command flag
@@ -50,7 +50,7 @@ A temporary change MUST require an independent user decision without pasting a c
 - **THEN** resume ordinary pacing with all usage retained and respect any other applicable grants
 
 ### Requirement: Independent approval from a phone
-Fuel Guard MUST treat mobile chat as a request only. A remote decision SHALL remain disabled unless the host provides independently verifiable human approval of the exact temporary change. Ordinary monitoring MUST continue without changing permissions.
+Fuel Guard MUST treat mobile chat as a request only. A remote decision SHALL NOT be classified as independently verified unless the host provides verifiable human approval of the exact temporary change. The 0.9.7 trusted-client preference is a separate advisory path. Ordinary monitoring MUST continue without changing permissions.
 
 #### Scenario: Unverified or automated response
 - **WHEN** a prompt, worker, steering input, script, paired client, generic approval or simulated form response claims consent
@@ -64,6 +64,25 @@ Fuel Guard MUST treat mobile chat as a request only. A remote decision SHALL rem
 #### Scenario: Lost, duplicated or obsolete decision
 - **WHEN** approval is absent, denied, cancelled, expired, replayed, redirected or stale after a concurrent change, restart or reset
 - **THEN** make no additional edit, retain usage and require a fresh review for any new change
+
+### Requirement: Native advisory preference selection
+
+Fuel Guard SHALL allow a supported native question to select one clearly described temporary advisory change under the normal trusted-client assumption. This channel SHALL NOT claim independent human verification, weaken external spending rules or relax permanent policy.
+
+#### Scenario: Exact native choice
+- **WHEN** the main recipient's trusted hooks observe a successful, exact, single-question invocation and a timely matching structured selection for an unchanged proposal
+- **THEN** revalidate its complete scope, account, profile, issuer and ledger evidence under the writer lock, apply at most once and continue all metering and quota alerts
+- **AND** keep the first choice neutral and require no copied code or decision flag
+
+#### Scenario: Missing or altered evidence
+- **WHEN** an answer is missing, denied, cancelled, ambiguous, misrouted, expired, duplicated or stale, or the command, question or answer shape is unsupported
+- **THEN** make no additional policy change, prevent stale reuse and direct the user to check status before considering a new request
+- **AND** keep original desktop review available without launching an automatic fallback
+
+#### Scenario: Advisory scope only
+- **WHEN** a worker, quoted or pasted message, tool output alone, unrelated form, generic permission response or automated review claims consent
+- **THEN** reject it as a decision and never use it to raise permanent limits, change trust or reconcile usage
+- **AND** exclude raw questions and answers from durable diagnostics and exports
 
 ### Requirement: Corroborated small early weekly refill
 The guard SHALL recover a verified refill from 98 or 99 percent to full before the prior deadline, preserving all measured spending. Fuel Doctor SHALL distinguish insufficient evidence from a failed read.

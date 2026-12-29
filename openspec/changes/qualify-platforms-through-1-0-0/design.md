@@ -67,6 +67,16 @@ Verify the installed runtime schema, event scope and identity in disposable sess
 
 If the host cannot provide this boundary, keep phone requests advisory. Use a bounded waiver approved at the desktop before leaving, or have the owner operate the original dialog through an already trusted remote desktop. Neither qualifies as native mobile approval. Persistent limit changes and reconciliation stay desktop-only.
 
+### 0.9.7 — Native advisory choices
+
+The owner accepts the normal Codex client as an additional check for temporary advisory preferences. This is distinct from the independent proof evaluated in 0.9.6. That stronger guarantee remains unavailable. A popup never changes provider limits, grants tool permissions, overrides a separate user spending instruction or authorizes a purchase. An operator able to synthesize both trusted hook invocations or alter local storage is outside the trust model.
+
+Use the asynchronous question available in ordinary chats when supported. It differs from the experimental Plan-mode question. Keep standard desktop review available on explicit request. No automatic second prompt after a declined, expired or uncertain decision. Use the desktop path for persistent limit relaxations and provisional corrections. Ordinary message text, an agent reporting a click, a generic permission result, a copied code and a question without a matching invocation are insufficient.
+
+Generate a read-only proposal for one temporary total, floor, waiver, revoke or withdrawal. Include scope, effect, expiry and a short freshness reference. Ask one unchanged question with the safe choice first. Bind only an observed successful PostToolUse of that exact async question to the main recipient and tool-call ID. A matching UserPromptSubmit answer can select the proposed preference once, within five minutes. Revalidate host profile, build, issuer, date, time zone, weekly reset, account, balances and policy revision under the existing writer lock. Commit consumption with any edit before acknowledging. Do not retain raw prompts, transcripts, tool results or user replies. Never use a worker, model-supplied answer parameter, background polling, additional daemon or continuous notifications.
+
+Verify display and hook timing separately from field-level and end-to-end verification. If a host omits a needed field, leave policy unchanged. Use synthetic accounts in local tests, report actual platform coverage separately, and keep live install and trust unchanged. Do not infer independent human origin from a successful round trip.
+
 ### 1.0.0 — Release only the qualified subset
 
 Freeze one reviewed source revision and immutable assets. Emit the support matrix in the release notes, kits and diagnostics. A stable release needs at least one approved stable target. Keep other artifacts on explicitly separate prereleases. Publish only on a separate user instruction. Revoke affected eligibility immediately when evidence is invalidated and retain a known-good rollback path.

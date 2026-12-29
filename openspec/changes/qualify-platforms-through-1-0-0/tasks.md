@@ -76,6 +76,15 @@ The 0.9.5 readiness run closes the outstanding setup fixture work. See [first us
 
 [0.9.6 evidence](../../../docs/validation-0.9.6.md) covers Windows native question transport and negative controls. The physical phone and desktop comparison in 5A.3 remains open. No client pair provides the required documented proof. 5A.5 stays closed to implementation until that prerequisite changes. Neither task blocks the guidance-only release.
 
+## 5B. 0.9.7 — Native advisory choices
+
+- [x] 5B.1 Test a harmless native asynchronous question on desktop and phone. Record reported display, observed reply and hook activity separately from the earlier Plan-mode experiment and any claim of human identity.
+- [ ] 5B.2 Generate an exact read-only temporary preference preview, present unchanged choices with a safe first option, and guide unsupported hosts to explicit desktop review. Keep permanent relaxations and reconciliation separate.
+- [ ] 5B.3 Bind a single outstanding async question to the observed successful tool call and the current recipient. Accept only a fresh matching structured answer at the trusted prompt hook. Recheck the ledger and consume once atomically. Never add a raw approval command.
+- [ ] 5B.4 Exercise negative and positive cases, including replay, stale data, competing writers, independent threads, missing output and restart. Test the installed runtime transport in isolation. Limit diagnostics to local outcomes and keep monitoring inference-free.
+- [ ] 5B.5 Qualify the Windows packages and universal candidate with disposable profiles. Cover upgrade and rollback from 0.9.5 and 0.9.6. Record timing, privacy, artifact identity, limitations and fallback.
+- [ ] 5B.6 Separately verify a packaged candidate on a real Desktop profile with an isolated ledger and its paired phone. Confirm the original host event fields, one successful synthetic preference, rejection, cancellation and readback on each surface. Do not change the live installation or issue a live grant.
+
 ## 6. 1.0.0 — Selective stable release
 
 - [ ] 6.1 Freeze clean source, verify applicable CI, package manifests, permissions, notices and checksums. Rebuild and compare each proposed artifact independently.
