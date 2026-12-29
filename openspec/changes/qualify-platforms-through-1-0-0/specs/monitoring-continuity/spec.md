@@ -49,6 +49,22 @@ A temporary change MUST require an independent user decision without pasting a c
 - **WHEN** the issuer withdraws with approval or the expiry instant arrives
 - **THEN** resume ordinary pacing with all usage retained and respect any other applicable grants
 
+### Requirement: Independent approval from a phone
+Fuel Guard MUST treat mobile chat as a request only. A remote decision SHALL remain disabled unless the host provides independently verifiable human approval of the exact temporary change. Ordinary monitoring MUST continue without changing permissions.
+
+#### Scenario: Unverified or automated response
+- **WHEN** a prompt, worker, steering input, script, paired client, generic approval or simulated form response claims consent
+- **THEN** leave policy unchanged, explain the desktop fallback once and never treat a copied code as authorization
+
+#### Scenario: A future qualified host delivers a decision
+- **WHEN** the owner explicitly accepts a fresh fixed summary through a qualified trusted surface
+- **THEN** verify origin, request identity, issuer, account, profile, thread, scope, action, amount, expiry and unchanged accounting and policy evidence before committing exactly once
+- **AND** preserve metering, alerts, independent spending limits and issuer-only withdrawal
+
+#### Scenario: Lost, duplicated or obsolete decision
+- **WHEN** approval is absent, denied, cancelled, expired, replayed, redirected or stale after a concurrent change, restart or reset
+- **THEN** make no additional edit, retain usage and require a fresh review for any new change
+
 ### Requirement: Corroborated small early weekly refill
 The guard SHALL recover a verified refill from 98 or 99 percent to full before the prior deadline, preserving all measured spending. Fuel Doctor SHALL distinguish insufficient evidence from a failed read.
 

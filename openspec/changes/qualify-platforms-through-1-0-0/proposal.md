@@ -11,6 +11,7 @@ The frozen 0.9.0 beta passed local checks but a single missing Desktop target bl
 - **0.9.3** Use deterministic simulation to qualify provisional daily accounting for sparse observations. Recover corroborated small weekly refills across midnight. Add locally approved multi-day waivers and temporary budget changes without pasted tokens. Preserve same-account reconciliation as a separate workstream and keep spending authority device-local.
 - **0.9.4** Offer conservative estimates of time remaining at recent shared consumption rates.
 - **0.9.5** Add optional external worker observation and checkpoint advice where supported.
+- **0.9.6** Evaluate phone approval of temporary spending changes. Keep the desktop decision mandatory unless the host can independently verify a one-time human decision for the exact change. Ship clear remote guidance even when approval is unavailable.
 - **1.0.0** Qualify each OS and architecture independently. Publish a support matrix and restrict stable assets to qualifying builds.
 - **1.0.1** Prepare free, MIT-licensed public distribution under Chaosbrand Workshop. Keep GitHub Releases as the primary download source and pursue eligible listings with separate owner approval.
 
