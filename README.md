@@ -8,6 +8,8 @@ Fuel Guard adds quota warnings to ongoing Codex tasks. It observes the signed-in
 
 Version 0.9.9 reduces [Windows database contention](docs/diagnostics.md#concurrent-hooks-in-099). One hook reads quota while other work can use the local ledger. Warnings still depend on an eligible hook. A delayed receipt can be retried on the next one. The three-second host timeout, advisory policy and hook permissions are unchanged.
 
+The follow-up fixes preserve a decline observed just before reset, restore daily guidance when temporary headroom ends, and keep an applicable quota warning available for a chat that missed a steeper drop. Fuel Doctor flags gaps in refresh statistics when both database writers are busy.
+
 Version 0.9.8 adds [timed weekly floors and reset decisions](docs/settings.md#timed-floors-and-weekly-resets). A new shared policy replaces the old shared deadline and reset choice. Thread policies stay separate. Omitted time means local midnight. No change purchases credits or interrupts a task.
 
 Version 0.9.7 adds an experimental [native Codex choice](docs/settings.md#using-a-phone) for temporary advisory preferences on desktop and phone. The host must supply both matching hook events. [Display checks and compatibility](docs/compatibility.md#phone-requests) explain the limits and desktop fallback.

@@ -15,6 +15,24 @@ const limits=[50,100,200,300,400,500,600,750,900,1100,1300,1500,1700,2000,2500,3
 const categories=['quota-timeout','quota-read','codex-not-found','clock-regression','coverage','lock-timeout','refresh-wait','refresh-superseded','budget-exhausted','output','storage','commit-overrun','post-output-overrun'];
 const stages=['discovery','connect','quota'];
 const hour=3600000;
+const gapName=/^refresh-gap-(development|unknown|\d+\.\d+\.\d+)-(\d{4}-\d\d-\d\d)\.flag$/;
+const cutoffDay=today=>new Date(Date.parse(today+'T00:00Z')-29*86400000).toISOString().slice(0,10);
+
+// The ledger normally records missed metrics. If neither writer is available,
+// leave one empty marker per affected build/day. Its presence proves a gap,
+// never how many writes were lost. No hook contents or identifiers go here.
+export function markRefreshGap(dir,at){
+  try{
+    const name='refresh-gap-'+version+'-'+localDay(at)+'.flag';
+    if(gapName.test(name))fs.writeFileSync(path.join(dir,name),'',{flag:'wx',mode:0o600});
+  }catch{/* Existing marker or storage is itself unavailable. */}
+}
+export function pruneRefreshGap(dir,name,today){
+  const match=gapName.exec(name);
+  if(!match||match[2]>=cutoffDay(today))return;
+  const target=path.join(dir,name),stat=fs.lstatSync(target);
+  if(stat.isFile()&&stat.size===0)fs.unlinkSync(target);
+}
 function open(dir,readOnly){
   const f=file(dir);
   const stat=fs.lstatSync(f,{throwIfNoEntry:false});
@@ -33,7 +51,7 @@ function load(db,now){
     data={version,days:{},streak:0,lastSuccess:null,previous:previous.slice(-30)};
   }
   const today=localDay(now);
-  const cutoff=new Date(Date.parse(today+'T00:00Z')-29*86400000).toISOString().slice(0,10);
+  const cutoff=cutoffDay(today);
   for(const build of [data,...(data.previous??[])]){
     for(const date of Object.keys(build.days))if(date<cutoff)delete build.days[date];
   }
@@ -152,16 +170,40 @@ function describe({histogram,totalMs,...day}){
     averageMs:day.attempts?Math.round(totalMs/day.attempts):null,
     p95UpperMs:day.attempts?Math.min(limits[i]??day.maxMs,day.maxMs):null};
 }
-export function reliability(dir,now=Date.now(),details=false){
+export function reliability(dir,now=Date.now(),details=false,missed=[]){
   let db;
   try{
     db=open(dir,true);
-    if(!db)return {status:'unobserved'};
-    const data=load(db,now);
-    const days=Object.keys(data.days).sort().slice(-30).map(date=>({date,...describe(data.days[date])}));
-    const today=localDay(now);
-    return {status:'recorded',version,previousBuilds:(data.previous??[]).map(b=>({version:b.version,
-      days:Object.keys(b.days).sort().map(date=>({date,...describe(b.days[date])}))})),today:days.find(x=>x.date===today)??{date:today,...describe(empty())},
+    if(!db&&!fs.existsSync(dir))return {status:'unobserved'};
+    const data=db?load(db,now):{version,days:{},streak:0,lastSuccess:null};
+    const today=localDay(now),cutoff=cutoffDay(today);
+    const losses=missed.filter(row=>row.date>=cutoff).map(row=>({...row}));
+    for(const name of fs.readdirSync(dir)){
+      const match=gapName.exec(name);
+      if(!match||match[2]<cutoff)continue;
+      const stat=fs.lstatSync(path.join(dir,name),{throwIfNoEntry:false});
+      if(!stat?.isFile()||stat.size!==0)continue;
+      const [,build,date]=match;
+      let row=losses.find(r=>r.version===build&&r.date===date);
+      if(!row)losses.push(row={version:build,date,count:0});
+      row.count++;
+      row.lowerBound=true;
+    }
+    const summarize=build=>{
+      const gaps=losses.filter(r=>r.version===build.version);
+      const dates=new Set([...Object.keys(build.days),...gaps.map(r=>r.date)]);
+      return [...dates].sort().slice(-30).map(date=>({
+        date,...describe(build.days[date]??empty()),
+        ...(gaps.some(r=>r.date===date)?{incomplete:true,successPercent:null}:{})
+      }));
+    };
+    const days=summarize(data);
+    const current=losses.filter(r=>r.version===version);
+    if(!db&&!current.length)return {status:'unobserved'};
+    return {status:current.length?'incomplete':'recorded',version,
+      missedRefreshWrites:current.reduce((total,r)=>total+r.count,0),missedByBuild:losses,
+      previousBuilds:(data.previous??[]).map(b=>({version:b.version,days:summarize(b)})),
+      today:days.find(x=>x.date===today)??{date:today,...describe(empty())},
       days,lastSuccess:data.lastSuccess,consecutiveFailures:data.streak,lastRecovery:data.lastRecovery??null,
       outageSince:data.since??null,outageMs:data.streak?Math.max(0,now-data.since):0,
       detailsUntil:data.until??null,...(details&&data.until?{events:data.events}:{})};

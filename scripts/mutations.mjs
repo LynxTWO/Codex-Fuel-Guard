@@ -5,6 +5,10 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const cases=[
+  ['allowance','late?observedAt:now','now','audit-continuity','pre-reset debit survives a delayed publication'],
+  ['allowance','if(commit&&!remove)rearmDaily','if(false)rearmDaily','audit-continuity','daily guidance resumes after expire'],
+  ['core','levels.includes(t)&&w.remaining','w.event?.threshold===t&&levels.includes(t)&&w.remaining','audit-continuity','partial recovery keeps a pending crossing for 300 minutes'],
+  ['plugin','if(pendingMetric&&!recorded)markRefreshGap','if(false)markRefreshGap','audit-continuity','dual writer contention'],
   ['plugin','if(deliver&&(choice||!cached||','if(deliver&&(!cached||','native-choice','native receipt survives'],
   ['native-choice','!accepted(event.tool_response)','false','native-choice','native pairing ignores workers'],
   ['native-choice','answer.call!==old.call','false','native-choice','native delayed answers'],
@@ -68,7 +72,8 @@ let killed=0;
 try{
   for(const name of ['src','test'])fs.cpSync(name,path.join(dir,name),{recursive:true});
   fs.mkdirSync(path.join(dir,'scripts'));
-  fs.copyFileSync('scripts/histories.mjs',path.join(dir,'scripts/histories.mjs'));
+  for(const file of ['histories.mjs','gates.mjs','targets.mjs'])
+    fs.copyFileSync(path.join('scripts',file),path.join(dir,'scripts',file));
   for(const [module,original,defect,suite,pattern] of cases){
     const file=path.join(dir,'src',module+'.mjs'),source=fs.readFileSync(file,'utf8');
     assert.equal(source.split(original).length,2,'mutation anchor changed: '+original);

@@ -60,6 +60,8 @@ See [offline private observations](private-evidence.md). The desktop review sepa
 
 ## Concurrent hooks in 0.9.9
 
+Run the incident suite even when the burst tests pass. The mutation check includes four audit cases for late reset publication, temporary relief ending, a pending warning after partial recovery, and missing refresh evidence. A passing run must detect all 61 mutations. An incomplete day or any missed refresh write blocks field qualification. Never discard a gap flag, count missing reads as successes or substitute current health for the recorded history. See [diagnostics](diagnostics.md#concurrent-hooks-in-099).
+
 A hook with a stale reading reserves one refresh in the profile's SQLite database and releases the writer before calling Codex. Other hooks wait without a transaction. A local Windows file notification can wake a waiter. A timer also checks progress. The writer always checks the reservation again. Concurrent policy edits can finish while Codex is reading quota.
 
 The account call has at most 1,700 ms within a 2,200 ms hook budget. A random owner value and a 1,900 ms expiry fence the response. Peers accept a start time up to 16 ms ahead to handle cross-process clock skew. The stored deadline stays fixed. Expiry lets another hook take over. It cannot cancel a stalled OS call. A late owner cannot clear its successor or replace a newer reading. On return, the owner reloads the current ledger, settings and recipient under the writer lock. It checks the account and last accepted sample before merging the result. The observation time still governs the 15-second cache.

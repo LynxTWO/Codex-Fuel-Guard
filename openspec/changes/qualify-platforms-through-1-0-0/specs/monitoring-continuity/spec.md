@@ -102,6 +102,25 @@ The plugin SHALL replace prior policy in the selected scope atomically with an e
 - **WHEN** the deadline is reached even across a DST transition or process restart
 - **THEN** show the remaining applicable policy and metered usage without a new turn, preserving independent limits and treating superseded ledger copies as history
 
+### Requirement: Continuity across publication and policy boundaries
+The guard SHALL account for each accepted observation in its original period once. Authorization and delivery MUST respect the current clock, scope and recipient. A later loss of coverage MUST NOT imply recovered spending authority.
+
+#### Scenario: A writer spans a weekly reset
+- **WHEN** an identified reading drops from 80 to 68 before reset, publication finishes after reset and a new window reads 99 on the same day
+- **THEN** retain 13 points used and 2 left of 15 without extending an expired policy or delivering stale quota advice
+
+#### Scenario: A temporary policy returns to an exhausted daily allowance
+- **WHEN** a reviewed floor relieves an exhausted recipient and then expires or ends on reset
+- **THEN** return the applicable daily guidance once at the next eligible boundary, including for an idle recipient, without disturbing other scopes or initiating a turn
+
+#### Scenario: Partial recovery after a steep drop
+- **WHEN** a weekly or five-hour reading drops from 50 to 4 and then recovers to 9 while another recipient missed the crossing
+- **THEN** offer the applicable 10 percent warning once to that recipient, preserve the first recipient's stronger receipt and retain hysteresis across restart, policy edits and failed output
+
+#### Scenario: Both writers busy
+- **WHEN** an attempted refresh cannot publish and its metric cannot be written
+- **THEN** preserve evidence of incomplete history across normal recovery and restart when independent storage is writable, without claiming full success or blocking monitoring
+
 ### Requirement: Corroborated small early weekly refill
 The guard SHALL recover a verified refill from 98 or 99 percent to full before the prior deadline, preserving all measured spending. Fuel Doctor SHALL distinguish insufficient evidence from a failed read.
 

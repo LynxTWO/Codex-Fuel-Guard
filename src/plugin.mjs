@@ -1,4 +1,4 @@
-import {version as metricsVersion,recordMetric,reliability,setDiagnostics,startTiming} from './reliability.mjs';
+import {version as metricsVersion,recordMetric,reliability,setDiagnostics,startTiming,markRefreshGap,pruneRefreshGap} from './reliability.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash,randomBytes} from 'node:crypto';
@@ -64,9 +64,14 @@ export function armTest(dir,id,at=Date.now()){
 }
 
 function pruneReceipts(dir,now,end){
+  const today=localDay(now);
   // Only completed synthetic tests have these names and digest fields.
   for(const name of fs.readdirSync(dir)){
     if(remaining(end)<=0)break;
+    if(name.startsWith('refresh-gap-')){
+      try{pruneRefreshGap(dir,name,today);}catch{/* Retry on a later sweep. */}
+      continue;
+    }
     if(name!=='delivery-test.json'&&!/^delivery-[a-f0-9]{32}\.claim$/.test(name))continue;
     try{
       const file=path.join(dir,name),stat=fs.lstatSync(file);
@@ -457,7 +462,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
   }
   const stats={step:'entry',busyRetries:0,writerWaitMs:0,refreshWaitMs:0,commitMs:0};
   const sampleTiming=()=>({...stats,hookMs:performance.now()-start,remainingMs:remaining(end)});
-  let db,token,identity,pendingMetric,attempted=false,phase='storage';
+  let db,token,identity,pendingMetric,uncommittedMiss,attempted=false,phase='storage';
   try{
     phase='identity';
     identity=hookIdentity(event);
@@ -551,6 +556,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       const recorded=recordMetric(dir,record.at,{reason,...pendingMetric,hook:sampleTiming()});
       pendingMetric=undefined;
       if(!recorded){
+        uncommittedMiss=record.at;
         record.metricsMissed=(record.metricsMissed??0)+1;
         const date=localDay(record.at);
         const rows=record.missedByBuild??=[];
@@ -580,7 +586,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const priorDay=record.day,priorSeen=priorDay?.seen;
     if(!record.failed){
       const first=!record.day;
-      track(record,state,now(),name!=='SessionStart');
+      track(record,state,now(),name!=='SessionStart',cached?undefined:state.lastSample);
       // The CLI never enables initialization. A new profile and total
       // data loss are indistinguishable until the ledger is reconciled.
       if(first&&record.day&&!initialize){
@@ -615,6 +621,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       if(token)db.prepare('UPDATE refresh SET expires=min(expires,?) WHERE id=1 AND owner=?')
         .run(Date.now()+100,token);
       commit(db,stats);
+      uncommittedMiss=undefined;
       stats.step='receipt';
 
       // Another hook may have advanced the account, policy or recipient
@@ -752,6 +759,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     checkpointDay(dir,record,undefined,{flushReceipt,end});
     if(prior!==record.recoveryDigest)put.run(JSON.stringify({...record,state}));
     commit(db,stats);
+    uncommittedMiss=undefined;
     notifyWriter(dir,stats,token);
     // A durable receipt is final, even if a blocking flush ran over budget.
     // Count the overrun separately without retrying or refunding the output.
@@ -764,7 +772,12 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const reason=phase==='storage'&&['lock-timeout','budget-exhausted','refresh-wait','refresh-superseded'].includes(e.message)?e.message:phase;
     if(reason!=='refresh-superseded')failure(dir,reason,start);
     db?.close();db=null;
-    if(reason!=='identity')recordMetric(dir,now(),{reason,...pendingMetric,hook:sampleTiming()});
+    if(reason!=='identity'){
+      const at=now();
+      const recorded=recordMetric(dir,at,{reason,...pendingMetric,hook:sampleTiming()});
+      if(pendingMetric&&!recorded)markRefreshGap(dir,at);
+    }
+    if(uncommittedMiss!==undefined)markRefreshGap(dir,uncommittedMiss);
     if(phase==='storage'&&reason!=='refresh-superseded'&&reason!=='refresh-wait'&&identity&&deliver&&!attempted&&remaining(end)>0)
       await storageAlert(dir,identity.id,event.hook_event_name,deliver,end,reason);
     throw e;
@@ -885,7 +898,13 @@ function checkEmptyStorage(dir,result,probe){
 export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID,options={}){
   const report=accountReport(dir,now,id,options);
   if(dir&&path.isAbsolute(dir)){
-    report.reliability={...reliability(dir,now,options.details),missedRefreshWrites:report.metricsMissed??0,missedByBuild:report.missedByBuild??[]};
+    report.reliability={missedRefreshWrites:report.metricsMissed??0,missedByBuild:report.missedByBuild??[],
+      ...reliability(dir,now,options.details,report.missedByBuild)};
+    // An older counter without build/day detail cannot establish complete coverage.
+    if(!report.missedByBuild&&report.metricsMissed>0&&report.reliability.days){
+      report.reliability.status='incomplete';
+      report.reliability.missedRefreshWrites+=report.metricsMissed;
+    }
     delete report.metricsMissed;delete report.missedByBuild;
   }
   return report;

@@ -112,5 +112,9 @@
   "initial-refresh": "first refresh is visible",
   "deferred-daily": "blocked receipt writers preserve",
   "receipt-replace-race": "expired reservation keeps",
-  "stale-owner-cache": "expired owner on a fresh cache"
+  "stale-owner-cache": "expired owner on a fresh cache",
+  "late-reset-debit": "pre-reset debit survives a delayed publication",
+  "daily-expiry-rearm": "daily guidance resumes after expire ",
+  "idle-recovery-warning": "partial recovery keeps a pending crossing for 300 minutes",
+  "missing-refresh-evidence": "dual writer contention"
 }

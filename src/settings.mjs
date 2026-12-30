@@ -59,6 +59,9 @@ export function configure(record,{issuer,authorized,changes,date},currentDate){
     const list=thresholdsFor(next,w.minutes);
     if(list.join()===thresholdsFor(old,w.minutes).join())continue;
     w.fired=w.fired.filter(x=>list.includes(x));
+    if(w.crossings)for(const key of Object.keys(w.crossings)){
+      if(!w.fired.includes(Number(key)))delete w.crossings[key];
+    }
     if(w.event&&!w.fired.includes(w.event.threshold))w.event=null;
     w.recovery={};
     delete record.at;

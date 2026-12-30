@@ -93,7 +93,9 @@ One timeout stays quiet when the previous required windows are still fresh and u
 
 Latency measures the refresh path, including reader setup and response processing. p95UpperMs is a histogram upper bound. An outage starts at the first failed refresh and ends at the next good reading. Duration includes idle gaps. Recoveries and longest completed outage count on the recovery day. Open outages have a separate duration. This estimates observed availability, not provider uptime.
 
-Metrics are best effort. A blocked metrics store cannot block daily accounting. missedRefreshWrites indicates incomplete refresh statistics. A process killed before logging, or an inaccessible profile, can leave events unobserved. A version change starts a new series. Personal support exports omit these records.
+Metrics are best effort. A blocked metrics store cannot block daily accounting. Check `reliability.status` separately from current health. A new quota reading can be healthy while the measurement history remains `incomplete`. On a known affected day Fuel Doctor returns `incomplete: true` and `successPercent: null`. Attempt and success counts include only recorded reads.
+
+If neither database can record a missed refresh, 0.9.9 tries to create one empty `refresh-gap-<version>-<local-date>.flag` in plugin data. Multiple misses can share a file. With `lowerBound: true` the count in `missedByBuild` is a minimum, as is the corresponding contribution to `missedRefreshWrites`. The current series excludes other builds. Read-only diagnostics ignore markers older than the latest 30 local dates. A later routine hook can prune expired empty files. A process killed before logging, or an inaccessible profile, can leave events unobserved. Personal support exports omit these records.
 
 ### Temporary troubleshooting
 

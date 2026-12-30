@@ -202,6 +202,15 @@ function earlyRefill(old,w,at,identified){
 // comparison point for corroboration and threshold recovery.
 export const monitored=w=>w?.observation?{...w,...w.observation}:w;
 
+// Pre-0.9.9 caches retained only the last coalesced event. Keep that ID.
+// For older fired bands with no recoverable ID, notify only a recipient
+// with no prior receipt for this window. Never invent another crossing.
+function crossing(w,threshold) {
+  if(w.crossings?.[threshold])return w.crossings[threshold];
+  if(w.event?.threshold===threshold)return {id:w.event.id,at:w.event.at};
+  return {id:0,at:w.seenAt};
+}
+
 export class Guard {
   constructor(state = initialState(), config = {}) {
     if (state.version !== 1) throw Error("Unsupported state version");
@@ -294,8 +303,10 @@ export class Guard {
       for (const t of thresholds) {
         if (!tentative && w.remaining >= t + c.hysteresis) {
           old.recovery[t] = (old.recovery[t] || 0) + 1;
-          if (old.recovery[t] >= c.recoverySamples)
+          if (old.recovery[t] >= c.recoverySamples) {
             old.fired = old.fired.filter((x) => x !== t);
+            if(old.crossings)delete old.crossings[t];
+          }
         } else old.recovery[t] = 0;
       }
       if (old.event && !old.fired.includes(old.event.threshold))
@@ -304,10 +315,18 @@ export class Guard {
         (t) => w.remaining <= t && !old.fired.includes(t),
       );
       if (crossed.length) {
-        old.fired = [...new Set([...old.fired, ...crossed])];
         const threshold = Math.min(...crossed);
+        const id=++s.serial;
+        // A drop has one generation, even when it crosses several levels.
+        // A newly configured weaker band belongs to the existing drop.
+        old.crossings??={};
+        for(const t of crossed){
+          const stronger=Math.max(...old.fired.filter(level=>level<t));
+          old.crossings[t]=Number.isFinite(stronger)?crossing(old,stronger):{id,at};
+        }
+        old.fired.push(...crossed);
         old.event = {
-          id: ++s.serial,
+          id: old.crossings[threshold].id,
           threshold,
           allowanceState: allowanceState(w,thresholds),
           advisory: true,
@@ -361,26 +380,33 @@ export class Guard {
       .filter(
         (w) =>
           w.available &&
-          w.event &&
           w.seenAt <= now && now - w.seenAt <= this.config.staleSeconds * 1000 &&
-          (!w.resetsAt || now < w.resetsAt * 1000) &&
-          session.delivered[w.key] !== w.event.id &&
-          w.remaining <= w.event.threshold + this.config.hysteresis,
+          (!w.resetsAt || now < w.resetsAt * 1000),
       )
-      .map((w) => ({
-        key: w.key,
-        ...w.event,
-        allowanceState: allowanceState(w,thresholdsFor(this.config,w.minutes)),
-        advisory: true,
-        text: warning(w, w.event.threshold),
-      }));
+      .flatMap(w=>{
+        const levels=thresholdsFor(this.config,w.minutes);
+        const threshold=Math.min(...w.fired.filter(t=>
+          levels.includes(t)&&w.remaining<=t+this.config.hysteresis));
+        if(!Number.isFinite(threshold))return [];
+        const event=crossing(w,threshold);
+        const delivered=session.delivered[w.key];
+        if(delivered>event.id||delivered===event.id&&
+          (session.delivered.levels?.[w.key]??0)<=threshold)return [];
+        return [{key:w.key,...event,threshold,allowanceState:allowanceState(w,levels),
+          advisory:true,text:warning(w,threshold)}];
+      });
     return [...quotaEvents,...pendingCredits(this.state.credits,session,this.config,now,advisoryPolicy)];
   }
   acknowledge(id, events, shadow = false) {
     const s = this.state.sessions[id];
     if (!s) return;
     const receipts = shadow ? (s.shadowDelivered ??= {}) : s.delivered;
-    for (const e of events) receipts[e.key] = e.id;
+    for (const e of events) {
+      receipts[e.key] = e.id;
+      // A recipient catching up on a rebound may still need the stronger
+      // warning if the reading drops again before hysteresis rearms it.
+      if(this.state.windows[e.key])(receipts.levels??={})[e.key]=e.threshold;
+    }
   }
   prune(now = Date.now()) {
     for (const [id, s] of Object.entries(this.state.sessions))

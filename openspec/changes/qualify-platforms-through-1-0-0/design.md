@@ -99,6 +99,14 @@ A repeated Windows stress run exposed a second race. Peers with an expired reser
 
 A Windows peer saw 1,901 ms remaining on a newly issued 1,900 ms reservation. Allow one timer tick of cross-process skew only when checking whether the issue time is plausible. The stored expiry and the monotonic process deadline remain unchanged. Measure process startup separately. The CLI can have less time left than an in-process test when many Node processes start together.
 
+### 0.9.9 — Accounting and warning audit
+
+Use the accepted sample time for its debit and epoch. Check authorization, expiry, stale warnings and current policy at delivery time. Keep account, generation and recovery checks ahead of accounting. Never apply the last sample again on cache hits across a reset or midnight.
+
+Retire a recipient's daily warning receipt when a reviewed decision actually restores headroom above that band, including an idle recipient. Keep unrelated receipts. Preserve the strongest eligible undelivered quota crossing by window, threshold and recipient. Coalesce each drop into one warning, and let stronger receipts cover weaker crossings on recovery. Preserve old receipts on upgrade.
+
+When publication fails after a read and both SQLite writers are unavailable, leave a bounded build and local-date indication of incomplete refresh history independently of the databases. Surface uncertainty through diagnostics and prevent these statistics from qualifying a release. Keep the advisory path independent of diagnostic writes.
+
 ### 1.0.0 — Release only the qualified subset
 
 Freeze one reviewed source revision and immutable assets. Emit the support matrix in the release notes, kits and diagnostics. A stable release needs at least one approved stable target. Keep other artifacts on explicitly separate prereleases. Publish only on a separate user instruction. Revoke affected eligibility immediately when evidence is invalidated and retain a known-good rollback path.

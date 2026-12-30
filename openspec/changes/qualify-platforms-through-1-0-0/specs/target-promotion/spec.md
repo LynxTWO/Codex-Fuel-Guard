@@ -34,6 +34,10 @@ RC and stable SHALL require green shared and applicable target checks on clean f
 - **WHEN** the digest changes or an alternate package uses the same version
 - **THEN** new artifact evidence is required and unaffected rows remain unchanged
 
+#### Scenario: Missing refresh under contention
+- **WHEN** the measured days have 99 successes in 100 recorded attempts and an additional attempted refresh is known to be missing
+- **THEN** reject the incomplete field record even after monitoring recovers
+
 ### Requirement: Explicit release
 
 Stable SHALL require documented maintainer approval, no unresolved critical issues, a tested rollback and a public support matrix. A stable distribution MUST contain only approved artifacts. Qualification MUST NOT publish or install.

@@ -186,6 +186,19 @@ function active(o,d,now){
 function grant(o,d){
   return o.type==='floor'?Math.max(0,d.carry+d.start-o.value):o.value;
 }
+// An idle recipient may see neither the grant nor the restored headroom.
+// Retire only bands actually relieved by this scope, at approval time.
+function rearmDaily(day,policy,used){
+  const left=policy.type==='waiver'?Infinity:grant(policy,day)-used;
+  for(const receipts of [day.notified,day.shadowNotified]){
+    if(!receipts)continue;
+    const ids=policy.scope==='shared'?Object.keys(receipts):[policy.issuer];
+    for(const id of ids){
+      const prior=receipts[id];
+      if(prior?.threshold!=null&&left>prior.threshold)delete receipts[id];
+    }
+  }
+}
 function invalidate(record,o,at){
   const series=record.runway?.daily;
   if(!series)return;
@@ -196,9 +209,12 @@ function invalidate(record,o,at){
 
 // Reconcile after the existing weekly tracker has decided the epoch.
 // A displaced timestamp alone must never carry authority into a new week.
-export function track(record,state,now,work){
+export function track(record,state,now,work,observedAt=now){
   const old=record.day,priorReset=old?.reset;
-  trackUsage(record,state,now,work);
+  // Only an existing ledger can receive a late debit. Never open a day on
+  // an already expired reading, spend a future reading or backdate consent.
+  const late=observedAt<now&&old&&old.date===period(record,observedAt).date;
+  trackUsage(record,state,late?observedAt:now,work);
   const d=record.day;
   if(!d||!old)return;
   const same=old.account&&old.account===state.account&&!old.accountConflict&&!old.unverified&&
@@ -281,6 +297,7 @@ export function temporaryChange(record,issuer,body,now,kind,commit=false){
   const day=target.day;
   day.timed=(day.timed??[]).filter(o=>!selected(o)&&now<o.until);
   if(!remove)day.timed.push(next);
+  if(commit&&!remove)rearmDaily(day,next,current.used);
   if(day.resetRequests)day.resetRequests=day.resetRequests.filter(o=>!selected(o));
   if(day.waivers&&(!remove||waiver))day.waivers=day.waivers.filter(o=>!selected(o));
   if(oldGrant&&(!remove||!waiver))day.overrides.push({scope,issuer,at:now,date:d.date,limit:null,revision:day.overrides.length+1});
@@ -399,8 +416,10 @@ export function dailyWarning(record,state,now,id,shadow=false){
       '. Continue authorized work. Usage still counts. Independent limits apply.'};
   }
   if(d.left>5){
-    if(!prior?.until)return;
+    // Also clear pre-upgrade receipts on observing an active extension.
+    if(!prior)return;
     delete receipts[id];
+    if(!prior.until)return;
     return {key:'daily-waiver',threshold:null,text:'[FUEL GUARD] No verified local waiver. '+
       d.left+' daily points left. Honor any other applicable user authorization.'};
   }

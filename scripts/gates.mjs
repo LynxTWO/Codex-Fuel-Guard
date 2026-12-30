@@ -27,7 +27,7 @@ export function fieldReady(field){
   const seen=new Set();
   let total=0,ok=0;
   for(const d of field.days){
-    if(!d||typeof d.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d.date)||seen.has(d.date)||
+    if(!d||d.incomplete||typeof d.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d.date)||seen.has(d.date)||
       !Number.isFinite(Date.parse(d.date))||new Date(d.date).toISOString().slice(0,10)!==d.date||
       !Number.isSafeInteger(d.attempts)||d.attempts<=0||!Number.isSafeInteger(d.successes)||
       d.successes<0||d.successes>d.attempts)return false;

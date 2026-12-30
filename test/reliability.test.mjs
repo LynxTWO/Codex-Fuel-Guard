@@ -7,7 +7,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {spawnSync} from 'node:child_process';
 import {observe,doctor} from '../src/plugin.mjs';
 import {summary,shareReport} from '../src/diagnostics.mjs';
-import {recordMetric,reliability,startTiming,setDiagnostics} from '../src/reliability.mjs';
+import {recordMetric,reliability,startTiming,setDiagnostics,markRefreshGap,version} from '../src/reliability.mjs';
 
 process.env.TZ='America/New_York';
 const at=Date.UTC(2026,11,20,12),id='fixture-private-recipient';
@@ -138,6 +138,56 @@ test('broken metrics store cannot prevent accounting or invent successful reads'
   assert.equal(r.reliability.missedRefreshWrites,1);
   assert.equal(r.reliability.missedByBuild[0].count,1);
   assert.equal(r.daily.baseline,70);
+});
+test('a missing first refresh is visible before the metrics database exists',t=>{
+  const {dir}=fixture(t);
+  assert.equal(reliability(dir,at).status,'unobserved');
+  markRefreshGap(dir,at);
+  const report=reliability(dir,at);
+  assert.equal(report.status,'incomplete');
+  assert.equal(report.today.attempts,0);
+  assert.equal(report.today.successPercent,null);
+  assert.equal(report.missedRefreshWrites,1);
+  assert.ok(!fs.existsSync(path.join(dir,'reliability.sqlite')));
+});
+test('legacy lost-write totals cannot silently qualify an incomplete history',async t=>{
+  const {dir,send,report}=fixture(t);
+  await send(0);
+  const db=new DatabaseSync(path.join(dir,'shadow.sqlite'));
+  try{
+    db.exec("UPDATE cache SET body=json_set(body,'$.metricsMissed',2)");
+  }finally{db.close();}
+  assert.equal(report().reliability.status,'incomplete');
+  assert.equal(report().reliability.missedRefreshWrites,2);
+});
+test('lost refresh markers survive restart, stay build-local and expire after 30 local dates',async t=>{
+  const {dir,send,report}=fixture(t),day=86400000;
+  await send(0);
+  const date=report().reliability.today.date;
+  const marker=path.join(dir,'refresh-gap-'+version+'-'+date+'.flag');
+  const old=path.join(dir,'refresh-gap-0.7.0-'+date+'.flag');
+  const other=path.join(dir,'refresh-gap-0.6.0-'+date+'.flag');
+  fs.writeFileSync(old,'');
+  assert.equal(report().reliability.status,'recorded');
+  assert.equal(report().reliability.missedRefreshWrites,0);
+  assert.equal(report().reliability.today.successPercent,100);
+  markRefreshGap(dir,at);
+  markRefreshGap(dir,at+1);
+  assert.equal(fs.statSync(marker).size,0);
+  const m=report(29*day).reliability;
+  assert.equal(m.status,'incomplete');
+  assert.equal(m.missedRefreshWrites,1);
+  assert.equal(m.missedByBuild.find(r=>r.version===version).lowerBound,true);
+  assert.equal(m.days.find(d=>d.date===date).successPercent,null);
+  assert.equal(m.today.incomplete,undefined);
+  fs.writeFileSync(other,'preserve this file');
+  assert.equal(report(30*day).reliability.missedRefreshWrites,0);
+  assert.ok(fs.existsSync(marker),'read-only diagnostics must not sweep files');
+  await send(30*day,false,id,{read:async()=>({...sample,rateLimits:{...sample.rateLimits,
+    primary:{...sample.rateLimits.primary,resetsAt:(at+35*day)/1000}}})});
+  assert.ok(!fs.existsSync(marker)&&!fs.existsSync(old));
+  assert.equal(fs.readFileSync(other,'utf8'),'preserve this file');
+  assert.equal(report(30*day).reliability.status,'recorded');
 });
 test('profile diagnostic switch survives process restarts and rejects extra arguments',t=>{
   const original=fixture(t).dir;

@@ -108,6 +108,15 @@ Keep 5C.5 open for the isolated paired-device procedure. The live phone approval
 
 [0.9.9 Windows validation and limits](../../../docs/validation-0.9.9.md) cover both Node runtimes, 48-way delivery, overloaded receipt retries, the failed fixture and the local rerun. The [measured comparison](../../../docs/benchmark-0.9.9.json) retains warm-up and error rows. Live 0.9.8 remains in place. Hosted CI and independent Desktop qualification remain open.
 
+### 0.9.9 audit follow-up
+
+- [x] 5D.5 Reproduce all four audit failures with durable automated regression cases and verify the controls before applying fixes.
+- [x] 5D.6 Preserve observed usage across late publication and reset without extending policy or warning freshness.
+- [x] 5D.7 Restore one daily warning after an effective temporary extension ends, covering idle and scoped recipients.
+- [x] 5D.8 Preserve eligible quota crossings through partial recovery, configuration changes and lost output without replay to already warned recipients.
+- [x] 5D.9 Detect missing refresh metrics when both writers are unavailable and block incomplete field evidence.
+- [ ] 5D.10 Requalify the corrected universal candidate with disposable profiles, repeat the independent audit, record limitations and keep live 0.9.8 and trust unchanged.
+
 ## 6. 1.0.0 — Selective stable release
 
 - [ ] 6.1 Freeze clean source, verify applicable CI, package manifests, permissions, notices and checksums. Rebuild and compare each proposed artifact independently.
