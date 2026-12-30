@@ -115,7 +115,9 @@ Keep 5C.5 open for the isolated paired-device procedure. The live phone approval
 - [x] 5D.7 Restore one daily warning after an effective temporary extension ends, covering idle and scoped recipients.
 - [x] 5D.8 Preserve eligible quota crossings through partial recovery, configuration changes and lost output without replay to already warned recipients.
 - [x] 5D.9 Detect missing refresh metrics when both writers are unavailable and block incomplete field evidence.
-- [ ] 5D.10 Requalify the corrected universal candidate with disposable profiles, repeat the independent audit, record limitations and keep live 0.9.8 and trust unchanged.
+- [x] 5D.10 Requalify the corrected universal candidate with disposable profiles, repeat the independent audit, record limitations and keep live 0.9.8 and trust unchanged.
+
+The [audit follow-up](../../../docs/validation-0.9.9-audit.md) supersedes the earlier 0.9.9 digest. Both clean Windows runs passed local alpha. The [measurements](../../../docs/benchmark-0.9.9-audit.json) retain one late Windows PowerShell burst and the successful repeats. The separate recovery-copy repeat risk remains open. Neither observation is evidence of native Desktop delivery.
 
 ## 6. 1.0.0 — Selective stable release
 

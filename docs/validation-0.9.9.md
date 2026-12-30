@@ -1,5 +1,7 @@
 # 0.9.9 qualification — Windows SQLite contention
 
+This is the original candidate record. The [audit follow-up](validation-0.9.9-audit.md) identifies the corrected 0.9.9 build, its new ZIP digest, repeated qualification and outstanding risks.
+
 Windows x64, 2026-12-29. Tested code `00d04cb412e80aac845f4f77af1228d4870ccba8` against 0.9.8 `ddf460175c08fae7a5a44a8d79bef23515cdfdb7`. All fault injection, account responses, writes and launcher tests used disposable profiles. The installed 0.9.8 plugin remained in use.
 
 ## Incident and diagnosis
