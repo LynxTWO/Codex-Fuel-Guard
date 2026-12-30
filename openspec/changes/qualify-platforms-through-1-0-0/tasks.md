@@ -106,7 +106,7 @@ Keep 5C.5 open for the isolated paired-device procedure. The live phone approval
 - [x] 5D.3 Separate wait and deadline diagnostics, exercise slow storage and lost output, and gate repeated warnings and contention regressions in qualification.
 - [x] 5D.4 Run the complete qualification battery on the candidate, compare against 0.9.8 and document measurements, limitations, packaging and rollback. Keep live 0.9.8 untouched.
 
-[0.9.9 Windows validation and limits](../../../docs/validation-0.9.9.md) cover both Node runtimes, 48-way delivery, overloaded receipt retries, the failed fixture and the local rerun. The [measured comparison](../../../docs/benchmark-0.9.9.json) retains warm-up and error rows. Live 0.9.8 remains in place. Hosted CI and independent Desktop qualification remain open.
+[0.9.9 Windows validation and limits](../../../docs/validation-0.9.9.md) cover both Node runtimes, 48-way delivery, overloaded receipt retries, the failed fixture and the local rerun. The [measured comparison](../../../docs/benchmark-0.9.9.json) retains warm-up and error rows. Live 0.9.8 remained in place during qualification. Hosted CI and independent Desktop qualification remain open.
 
 ### 0.9.9 audit follow-up
 
@@ -118,6 +118,14 @@ Keep 5C.5 open for the isolated paired-device procedure. The live phone approval
 - [x] 5D.10 Requalify the corrected universal candidate with disposable profiles, repeat the independent audit, record limitations and keep live 0.9.8 and trust unchanged.
 
 The [audit follow-up](../../../docs/validation-0.9.9-audit.md) supersedes the earlier 0.9.9 digest. Both clean Windows runs passed local alpha. The [measurements](../../../docs/benchmark-0.9.9-audit.json) retain one late Windows PowerShell burst and the successful repeats. The separate recovery-copy repeat risk remains open. Neither observation is evidence of native Desktop delivery.
+
+### 0.9.9 Windows Desktop upgrade · 2026-12-30
+
+The maintainer upgraded directly from 0.9.8 and reported trusting the hooks. All 31 installed files matched the corrected universal picker from `7c772e1`. Only 0.9.9 remained cached at this source. The daily ledger retained its baseline, reset, prior consumption and 15-point limit. Warning thresholds remained 20%, 10% and 5%, with a five-credit step. Recovery was backed up.
+
+Profile-wide execution records matched the installed source and version for SessionStart at 06:37:23 UTC, UserPromptSubmit at 06:37:47 UTC and PostToolUse at 06:38:35 UTC. SessionStart was observed outside the continuing review chat. All three saved trust decisions were recorded. Independent live trust enumeration remained unverified because the sandbox app-server failed to start. After a sandbox storage-open failure, read-only Windows Fuel Doctor reported healthy monitoring, fresh weekly and credit coverage, seven successful refreshes in seven attempts and zero missed writes.
+
+This is maintainer upgrade evidence only. Independent Desktop warning receipt, restart persistence on this revision and the multi-day field reliability gate remain open.
 
 ## 6. 1.0.0 — Selective stable release
 
